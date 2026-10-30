@@ -70,7 +70,7 @@ def _call(
 def test_stages_map_to_the_published_rows_and_controller_has_none() -> None:
     assert row_of("rerank") == "rerank"
     assert row_of("sanitize") == "chunk_injection"
-    assert row_of("entity") == row_of("conflict") == "evidence"
+    assert row_of("evidence") == row_of("entity") == row_of("conflict") == "evidence"
     assert row_of("isuse") == "is_use"
     assert row_of("claim_verdict") == "claim_verdict"
     assert row_of("controller") is None

@@ -29,6 +29,7 @@ vi.mock('../../generated/sdk.gen', () => ({
 }))
 
 const { AdminPage } = await import('./AdminPage')
+const { BenchmarksPanel } = await import('./BenchmarksPanel')
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -112,6 +113,30 @@ describe('reranker picker and benchmarks', () => {
     expect(await screen.findByText(/20261018-195514\.json/)).toBeTruthy()
     expect(screen.getByText('31/33 (0.939)')).toBeTruthy()
     expect(screen.getByText(/openai\/gpt-4o-mini/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Jev vs microsoft/microsoft-decision-1' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Jev vs openai/gpt-6-luna-decisions' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Jev vs cloudflare/clef' })).toBeTruthy()
+  })
+
+  it('renders an unsupported decision candidate as a one-line note instead of a table', () => {
+    render(
+      <BenchmarksPanel
+        candidates={[
+          {
+            id: 'vendor/unsupported-model',
+            unsupported: true,
+            note: 'vendor/unsupported-model: unsupported (HTTP 422 on score criteria)',
+            run: 'smoke 2026-10-27',
+            caveats: [],
+            rows: [],
+          },
+        ]}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Jev vs vendor/unsupported-model' })).toBeTruthy()
+    expect(screen.getByText('vendor/unsupported-model: unsupported (HTTP 422 on score criteria)')).toBeTruthy()
+    expect(screen.getAllByRole('table')).toHaveLength(2)
   })
 
   it('a non-admin gets a way home', async () => {

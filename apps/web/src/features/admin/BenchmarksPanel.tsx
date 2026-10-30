@@ -3,6 +3,17 @@ import data from './benchmarks.json'
 /** Stored benchmark numbers, bundled from `docs/benchmarks/`. Static on
  *  purpose: no live comparison and no model calls. Each table names the run
  *  it came from. */
+type DecisionRow = (typeof data.decision_layer.rows)[number]
+
+export type DecisionCandidate = {
+  id: string
+  unsupported?: boolean
+  note?: string
+  run: string
+  caveats: string[]
+  rows: DecisionRow[]
+}
+
 function usd(value: number): string {
   return `$${value.toFixed(value < 0.1 ? 3 : 2)}`
 }
@@ -24,7 +35,30 @@ function Table({ head, children }: { head: string[]; children: React.ReactNode }
   )
 }
 
-export function BenchmarksPanel() {
+function DecisionAreaRows({ rows }: { rows: DecisionRow[] }) {
+  return (
+    <Table head={['Area', 'Jev p50', 'Judge p50 (in-flight)', 'Speed', 'Jev $ / 1k', 'Judge $ / 1k', 'Cost', 'Agreement']}>
+      {rows.map((r) => (
+        <tr key={r.area}>
+          <th scope="row" className="px-2 py-2 font-sans font-medium">{r.area}</th>
+          <td className="px-2 py-2">{r.jev_p50_ms.toLocaleString('en-US')} ms</td>
+          <td className="px-2 py-2">{r.judge_p50_ms.toLocaleString('en-US')} ms</td>
+          <td className="px-2 py-2">{r.speed_ratio}</td>
+          <td className="px-2 py-2">{usd(r.jev_usd_per_1k)}</td>
+          <td className="px-2 py-2">{usd(r.judge_usd_per_1k)}</td>
+          <td className="px-2 py-2">{r.cost_ratio}</td>
+          <td className="px-2 py-2">{r.agreement}</td>
+        </tr>
+      ))}
+    </Table>
+  )
+}
+
+export function BenchmarksPanel({
+  candidates = data.decision_layer.candidates as DecisionCandidate[],
+}: {
+  candidates?: DecisionCandidate[]
+} = {}) {
   const { rerankers, decision_layer: dl } = data
   return (
     <div className="space-y-4">
@@ -56,20 +90,23 @@ export function BenchmarksPanel() {
           <ul className="list-disc space-y-1 pl-4 text-xs leading-5 text-fg-muted">
             {dl.caveats.map((c) => <li key={c}>{c}</li>)}
           </ul>
-          <Table head={['Area', 'Jev p50', 'Judge p50 (in-flight)', 'Speed', 'Jev $ / 1k', 'Judge $ / 1k', 'Cost', 'Agreement']}>
-            {dl.rows.map((r) => (
-              <tr key={r.area}>
-                <th scope="row" className="px-2 py-2 font-sans font-medium">{r.area}</th>
-                <td className="px-2 py-2">{r.jev_p50_ms.toLocaleString('en-US')} ms</td>
-                <td className="px-2 py-2">{r.judge_p50_ms.toLocaleString('en-US')} ms</td>
-                <td className="px-2 py-2">{r.speed_ratio}</td>
-                <td className="px-2 py-2">{usd(r.jev_usd_per_1k)}</td>
-                <td className="px-2 py-2">{usd(r.judge_usd_per_1k)}</td>
-                <td className="px-2 py-2">{r.cost_ratio}</td>
-                <td className="px-2 py-2">{r.agreement}</td>
-              </tr>
-            ))}
-          </Table>
+          <DecisionAreaRows rows={dl.rows} />
+          {candidates.map((c) => (
+            <div key={c.id} className="space-y-3 border-t border-border pt-3">
+              <h3 className="text-xs font-semibold text-fg">Jev vs {c.id}</h3>
+              {c.unsupported ? (
+                <p className="text-xs leading-5 text-fg-muted">{c.note ?? `${c.id}: unsupported (${c.run})`}</p>
+              ) : (
+                <>
+                  <p className="text-xs leading-5 text-fg-muted">{c.run}</p>
+                  <ul className="list-disc space-y-1 pl-4 text-xs leading-5 text-fg-muted">
+                    {c.caveats.map((item) => <li key={item}>{item}</li>)}
+                  </ul>
+                  <DecisionAreaRows rows={c.rows} />
+                </>
+              )}
+            </div>
+          ))}
           <p className="text-2xs text-fg-muted">Source: {dl.source}</p>
         </div>
       </section>

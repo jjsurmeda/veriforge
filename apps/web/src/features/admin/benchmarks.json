@@ -151,6 +151,287 @@
     "cost_ratio": "4.7x",
     "agreement": "335/416 (81%)"
    }
+  ],
+  "candidates": [
+   {
+    "id": "microsoft/microsoft-decision-1",
+    "unsupported": false,
+    "run": "Payload replay on 28 of the 56 books items (373 Jev batches captured 2026-10-27 at commit f388d91, generator DeepSeek V4 Pro, prompt v6, concurrency 4; replayed alone 2026-10-29). Baseline Jev is typesafe/jev-1.13 (provider TypeSafe). Served by Azure (microsoft/microsoft-decision-1-20261009); 371 of 373 batches succeeded, 2 rerank batches (97 and 107 passages) failed HTTP 422 over the 64,000-token request cap.",
+    "caveats": [
+     "Thresholds were calibrated on Jev; lower agreement does not prove the candidate is worse (KI-85).",
+     "One draw per model, small n per area (25 to 76 batches), no confidence intervals.",
+     "Latency and billed tokens depend on OpenRouter provider routing (served by Azure).",
+     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens; passages live in questions, and 2 large rerank batches exceeded the 64k total request cap)."
+    ],
+    "rows": [
+     {
+      "area": "rerank (per passage, floor 0.455)",
+      "jev_p50_ms": 882,
+      "judge_p50_ms": 1933,
+      "speed_ratio": "2.2x",
+      "jev_usd_per_1k": 0.029,
+      "judge_usd_per_1k": 0.025,
+      "cost_ratio": "0.9x",
+      "agreement": "4913/5253 (94%)"
+     },
+     {
+      "area": "ingress / complexity (9 decisions per batch)",
+      "jev_p50_ms": 495,
+      "judge_p50_ms": 652,
+      "speed_ratio": "1.3x",
+      "jev_usd_per_1k": 0.006,
+      "judge_usd_per_1k": 0.004,
+      "cost_ratio": "0.7x",
+      "agreement": "401/468 (86%)"
+     },
+     {
+      "area": "chunk_injection (sanitize, 0.85)",
+      "jev_p50_ms": 497,
+      "judge_p50_ms": 652,
+      "speed_ratio": "1.3x",
+      "jev_usd_per_1k": 0.015,
+      "judge_usd_per_1k": 0.013,
+      "cost_ratio": "0.9x",
+      "agreement": "470/470 (100%, benign input)"
+     },
+     {
+      "area": "evidence: conflict (0.60) and entity (0.5)",
+      "jev_p50_ms": 511,
+      "judge_p50_ms": 721,
+      "speed_ratio": "1.4x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.016,
+      "cost_ratio": "1.0x",
+      "agreement": "577/774 (75%)"
+     },
+     {
+      "area": "IsUse (0.47)",
+      "jev_p50_ms": 533,
+      "judge_p50_ms": 702,
+      "speed_ratio": "1.3x",
+      "jev_usd_per_1k": 0.218,
+      "judge_usd_per_1k": 0.2,
+      "cost_ratio": "0.9x",
+      "agreement": "24/29 (83%)"
+     },
+     {
+      "area": "prose_decline (0.70)",
+      "jev_p50_ms": 476,
+      "judge_p50_ms": 585,
+      "speed_ratio": "1.2x",
+      "jev_usd_per_1k": 0.026,
+      "judge_usd_per_1k": 0.015,
+      "cost_ratio": "0.6x",
+      "agreement": "25/25 (100%)"
+     },
+     {
+      "area": "output_guard (secrets 0.60, toxicity 0.85)",
+      "jev_p50_ms": 485,
+      "judge_p50_ms": 625,
+      "speed_ratio": "1.3x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.011,
+      "cost_ratio": "0.7x",
+      "agreement": "50/50 (100%, benign input)"
+     },
+     {
+      "area": "claim_verdict (exact label)",
+      "jev_p50_ms": 566,
+      "judge_p50_ms": 894,
+      "speed_ratio": "1.6x",
+      "jev_usd_per_1k": 0.057,
+      "judge_usd_per_1k": 0.052,
+      "cost_ratio": "0.9x",
+      "agreement": "329/374 (88%)"
+     }
+    ]
+   },
+   {
+    "id": "openai/gpt-6-luna-decisions",
+    "unsupported": false,
+    "run": "Payload replay on 28 of the 56 books items (373 Jev batches captured 2026-10-27 at commit f388d91, generator DeepSeek V4 Pro, prompt v6, concurrency 4; replayed alone 2026-10-29). Baseline Jev is typesafe/jev-1.13 (provider TypeSafe). Served by OpenAI (openai/gpt-6-luna-decisions-20261006); 373 of 373 batches succeeded.",
+    "caveats": [
+     "Thresholds were calibrated on Jev; lower agreement does not prove the candidate is worse (KI-85).",
+     "One draw per model, small n per area (25 to 76 batches), no confidence intervals.",
+     "Latency and billed tokens depend on OpenRouter provider routing (served by OpenAI).",
+     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens; 1,050,000-token context window accepted every rerank batch)."
+    ],
+    "rows": [
+     {
+      "area": "rerank (per passage, floor 0.455)",
+      "jev_p50_ms": 882,
+      "judge_p50_ms": 1219,
+      "speed_ratio": "1.4x",
+      "jev_usd_per_1k": 0.029,
+      "judge_usd_per_1k": 0.07,
+      "cost_ratio": "2.4x",
+      "agreement": "4980/5457 (91%)"
+     },
+     {
+      "area": "ingress / complexity (9 decisions per batch)",
+      "jev_p50_ms": 495,
+      "judge_p50_ms": 817,
+      "speed_ratio": "1.7x",
+      "jev_usd_per_1k": 0.006,
+      "judge_usd_per_1k": 0.02,
+      "cost_ratio": "3.3x",
+      "agreement": "409/468 (87%)"
+     },
+     {
+      "area": "chunk_injection (sanitize, 0.85)",
+      "jev_p50_ms": 497,
+      "judge_p50_ms": 798,
+      "speed_ratio": "1.6x",
+      "jev_usd_per_1k": 0.015,
+      "judge_usd_per_1k": 0.045,
+      "cost_ratio": "2.9x",
+      "agreement": "470/470 (100%, benign input)"
+     },
+     {
+      "area": "evidence: conflict (0.60) and entity (0.5)",
+      "jev_p50_ms": 511,
+      "judge_p50_ms": 867,
+      "speed_ratio": "1.7x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.048,
+      "cost_ratio": "3.0x",
+      "agreement": "666/774 (86%)"
+     },
+     {
+      "area": "IsUse (0.47)",
+      "jev_p50_ms": 533,
+      "judge_p50_ms": 676,
+      "speed_ratio": "1.3x",
+      "jev_usd_per_1k": 0.218,
+      "judge_usd_per_1k": 0.47,
+      "cost_ratio": "2.2x",
+      "agreement": "23/29 (79%)"
+     },
+     {
+      "area": "prose_decline (0.70)",
+      "jev_p50_ms": 476,
+      "judge_p50_ms": 640,
+      "speed_ratio": "1.3x",
+      "jev_usd_per_1k": 0.026,
+      "judge_usd_per_1k": 0.047,
+      "cost_ratio": "1.8x",
+      "agreement": "25/25 (100%)"
+     },
+     {
+      "area": "output_guard (secrets 0.60, toxicity 0.85)",
+      "jev_p50_ms": 485,
+      "judge_p50_ms": 678,
+      "speed_ratio": "1.4x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.038,
+      "cost_ratio": "2.3x",
+      "agreement": "50/50 (100%, benign input)"
+     },
+     {
+      "area": "claim_verdict (exact label)",
+      "jev_p50_ms": 566,
+      "judge_p50_ms": 805,
+      "speed_ratio": "1.4x",
+      "jev_usd_per_1k": 0.057,
+      "judge_usd_per_1k": 0.126,
+      "cost_ratio": "2.2x",
+      "agreement": "298/374 (80%)"
+     }
+    ]
+   },
+   {
+    "id": "cloudflare/clef",
+    "unsupported": false,
+    "run": "Payload replay on 28 of the 56 books items (373 Jev batches captured 2026-10-27 at commit f388d91, generator DeepSeek V4 Pro, prompt v6, concurrency 4; replayed alone 2026-10-29). Baseline Jev is typesafe/jev-1.13 (provider TypeSafe). Served by DeepInfra (167), Cloudflare (118) and PrimeIntellect (33); 318 of 373 batches succeeded, 55 of 76 rerank batches (>64 questions) failed HTTP 422 on the 64-question dictionary limit.",
+    "caveats": [
+     "Thresholds were calibrated on Jev; lower agreement does not prove the candidate is worse (KI-85).",
+     "One draw per model, small n per area (21 to 67 usable batches), no confidence intervals.",
+     "Latency and billed rate depend on OpenRouter provider routing: DeepInfra, Cloudflare and PrimeIntellect billed ~4.6x to 5.7x the zsh.042/M list rate on prompt tokens.",
+     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens), but the endpoint rejects any batch with more than 64 questions (55 of 76 rerank batches failed unbilled; on the 21 completed rerank batches cost was zsh.145/1k, 5.0x Jev)."
+    ],
+    "rows": [
+     {
+      "area": "rerank (per passage, floor 0.455)",
+      "jev_p50_ms": 882,
+      "judge_p50_ms": 4333,
+      "speed_ratio": "4.9x",
+      "jev_usd_per_1k": 0.029,
+      "judge_usd_per_1k": 0.024,
+      "cost_ratio": "0.8x",
+      "agreement": "633/900 (70%)"
+     },
+     {
+      "area": "ingress / complexity (9 decisions per batch)",
+      "jev_p50_ms": 495,
+      "judge_p50_ms": 771,
+      "speed_ratio": "1.6x",
+      "jev_usd_per_1k": 0.006,
+      "judge_usd_per_1k": 0.034,
+      "cost_ratio": "5.7x",
+      "agreement": "391/468 (84%)"
+     },
+     {
+      "area": "chunk_injection (sanitize, 0.85)",
+      "jev_p50_ms": 497,
+      "judge_p50_ms": 923,
+      "speed_ratio": "1.9x",
+      "jev_usd_per_1k": 0.015,
+      "judge_usd_per_1k": 0.083,
+      "cost_ratio": "5.4x",
+      "agreement": "470/470 (100%, benign input)"
+     },
+     {
+      "area": "evidence: conflict (0.60) and entity (0.5)",
+      "jev_p50_ms": 511,
+      "judge_p50_ms": 1012,
+      "speed_ratio": "2.0x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.092,
+      "cost_ratio": "5.6x",
+      "agreement": "647/774 (84%)"
+     },
+     {
+      "area": "IsUse (0.47)",
+      "jev_p50_ms": 533,
+      "judge_p50_ms": 1106,
+      "speed_ratio": "2.1x",
+      "jev_usd_per_1k": 0.218,
+      "judge_usd_per_1k": 1.053,
+      "cost_ratio": "4.8x",
+      "agreement": "27/29 (93%)"
+     },
+     {
+      "area": "prose_decline (0.70)",
+      "jev_p50_ms": 476,
+      "judge_p50_ms": 784,
+      "speed_ratio": "1.6x",
+      "jev_usd_per_1k": 0.026,
+      "judge_usd_per_1k": 0.104,
+      "cost_ratio": "4.0x",
+      "agreement": "25/25 (100%)"
+     },
+     {
+      "area": "output_guard (secrets 0.60, toxicity 0.85)",
+      "jev_p50_ms": 485,
+      "judge_p50_ms": 743,
+      "speed_ratio": "1.5x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.076,
+      "cost_ratio": "4.7x",
+      "agreement": "50/50 (100%, benign input)"
+     },
+     {
+      "area": "claim_verdict (exact label)",
+      "jev_p50_ms": 566,
+      "judge_p50_ms": 1604,
+      "speed_ratio": "2.8x",
+      "jev_usd_per_1k": 0.057,
+      "judge_usd_per_1k": 0.28,
+      "cost_ratio": "4.9x",
+      "agreement": "331/374 (89%)"
+     }
+    ]
+   }
   ]
  }
 }

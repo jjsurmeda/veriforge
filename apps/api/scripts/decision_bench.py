@@ -53,7 +53,7 @@ ROWS: list[tuple[str, str, tuple[str, ...]]] = [
     ("rerank", "rerank (per passage, floor 0.455)", ("rerank",)),
     ("ingress", "ingress / complexity (9 decisions per batch)", ("ingress",)),
     ("chunk_injection", "chunk_injection (sanitize, 0.85)", ("sanitize",)),
-    ("evidence", "evidence: conflict (0.60) and entity (0.5)", ("conflict", "entity")),
+    ("evidence", "evidence: conflict (0.60) and entity (0.5)", ("evidence", "conflict", "entity")),
     ("is_use", "IsUse (0.47)", ("isuse",)),
     ("prose_decline", "prose_decline (0.70)", ("prose_decline",)),
     ("output_guard", "output_guard (secrets 0.60, toxicity 0.85)", ("output_guard",)),
