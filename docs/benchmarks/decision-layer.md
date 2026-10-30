@@ -240,49 +240,49 @@ All three candidates (`microsoft/microsoft-decision-1`, `openai/gpt-6-luna-decis
 
 Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-10-29, concurrency 4). Provider: `Azure` (`microsoft/microsoft-decision-1-20261009`). 371 of 373 batches succeeded ($0.1854 total across 371 resolved generation records vs $0.2080 for Jev); 2 rerank batches (97 and 107 passages) failed HTTP 422 over the 64,000-token cap.
 
-| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds |
-|---|---|---|---|---|---|---|---|
-| rerank (per passage, floor 0.455) | 871 | 1,933 | 2.2x | 0.029 | 0.026 | 0.9x | 4913/5253 (94%) |
-| ingress / complexity (9 decisions per batch) | 495 | 652 | 1.3x | 0.006 | 0.004 | 0.7x | 401/468 (86%) |
-| chunk_injection (sanitize, 0.85) | 497 | 652 | 1.3x | 0.015 | 0.013 | 0.9x | 470/470 (100%, benign input) |
-| evidence: conflict (0.60) and entity (0.5) | 511 | 721 | 1.4x | 0.016 | 0.016 | 1.0x | 577/774 (75%) |
-| IsUse (0.47) | 533 | 702 | 1.3x | 0.218 | 0.200 | 0.9x | 24/29 (83%) |
-| prose_decline (0.70) | 476 | 585 | 1.2x | 0.026 | 0.015 | 0.6x | 25/25 (100%) |
-| output_guard (secrets 0.60, toxicity 0.85) | 485 | 625 | 1.3x | 0.016 | 0.011 | 0.7x | 50/50 (100%, benign input) |
-| claim_verdict (exact label) | 566 | 894 | 1.6x | 0.057 | 0.052 | 0.9x | 329/374 (88%) |
-| all batches | 523 | 713 | 1.4x | 0.027 | 0.025 | 0.9x | 6789/7443 (91%) |
+| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 871 | 1,933 | 2.2x | 0.029 | 0.026 | 0.9x | 4913/5253 (94%) | 26/27 (Jev 27/27) |
+| ingress / complexity (9 decisions per batch) | 495 | 652 | 1.3x | 0.006 | 0.004 | 0.7x | 401/468 (86%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 652 | 1.3x | 0.015 | 0.013 | 0.9x | 470/470 (100%, benign input) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 721 | 1.4x | 0.016 | 0.016 | 1.0x | 577/774 (75%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 702 | 1.3x | 0.218 | 0.200 | 0.9x | 24/29 (83%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 585 | 1.2x | 0.026 | 0.015 | 0.6x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 625 | 1.3x | 0.016 | 0.011 | 0.7x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 894 | 1.6x | 0.057 | 0.052 | 0.9x | 329/374 (88%) | n/a (no ground truth) |
+| all batches | 523 | 713 | 1.4x | 0.027 | 0.025 | 0.9x | 6789/7443 (91%) | n/a (no ground truth) |
 
 ### Jev (`typesafe/jev-1.13`) vs `openai/gpt-6-luna-decisions`
 
 Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-10-29, concurrency 4). Provider: `OpenAI` (`openai/gpt-6-luna-decisions-20261006`). 373 of 373 batches succeeded ($0.5129 total across 373 resolved generation records vs $0.2080 for Jev).
 
-| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds |
-|---|---|---|---|---|---|---|---|
-| rerank (per passage, floor 0.455) | 882 | 1,219 | 1.4x | 0.029 | 0.070 | 2.4x | 4980/5457 (91%) |
-| ingress / complexity (9 decisions per batch) | 495 | 817 | 1.7x | 0.006 | 0.020 | 3.3x | 409/468 (87%) |
-| chunk_injection (sanitize, 0.85) | 497 | 798 | 1.6x | 0.015 | 0.045 | 2.9x | 470/470 (100%, benign input) |
-| evidence: conflict (0.60) and entity (0.5) | 511 | 867 | 1.7x | 0.016 | 0.048 | 3.0x | 666/774 (86%) |
-| IsUse (0.47) | 533 | 676 | 1.3x | 0.218 | 0.470 | 2.2x | 23/29 (79%) |
-| prose_decline (0.70) | 476 | 640 | 1.3x | 0.026 | 0.047 | 1.8x | 25/25 (100%) |
-| output_guard (secrets 0.60, toxicity 0.85) | 485 | 678 | 1.4x | 0.016 | 0.038 | 2.3x | 50/50 (100%, benign input) |
-| claim_verdict (exact label) | 566 | 805 | 1.4x | 0.057 | 0.126 | 2.2x | 298/374 (80%) |
-| all batches | 523 | 830 | 1.6x | 0.027 | 0.067 | 2.5x | 6921/7647 (91%) |
+| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 882 | 1,219 | 1.4x | 0.029 | 0.070 | 2.4x | 4980/5457 (91%) | 27/27 (Jev 27/27) |
+| ingress / complexity (9 decisions per batch) | 495 | 817 | 1.7x | 0.006 | 0.020 | 3.3x | 409/468 (87%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 798 | 1.6x | 0.015 | 0.045 | 2.9x | 470/470 (100%, benign input) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 867 | 1.7x | 0.016 | 0.048 | 3.0x | 666/774 (86%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 676 | 1.3x | 0.218 | 0.470 | 2.2x | 23/29 (79%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 640 | 1.3x | 0.026 | 0.047 | 1.8x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 678 | 1.4x | 0.016 | 0.038 | 2.3x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 805 | 1.4x | 0.057 | 0.126 | 2.2x | 298/374 (80%) | n/a (no ground truth) |
+| all batches | 523 | 830 | 1.6x | 0.027 | 0.067 | 2.5x | 6921/7647 (91%) | n/a (no ground truth) |
 
 ### Jev (`typesafe/jev-1.13`) vs `cloudflare/clef`
 
 Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-10-29, concurrency 4). Providers: `DeepInfra` (167), `Cloudflare` (118), `PrimeIntellect` (33). 318 of 373 batches succeeded ($0.3984 total across 318 resolved generation records); 55 of 76 rerank batches (>64 questions) failed HTTP 422 on the 64-question dictionary limit. Because the 55 failed rerank batches were not billed ($0) while their 4,557 decisions remain in the batch denominator, the raw rerank $/1k ($0.024) understates the per-call price; on the 21 completed rerank batches (900 passages), `cloudflare/clef` cost $0.145/1k decisions vs $0.029/1k for Jev (5.0x).
 
-| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds |
-|---|---|---|---|---|---|---|---|
-| rerank (per passage, floor 0.455) | 695 | 4,333 | 6.2x | 0.029 | 0.145 | 5.0x | 633/900 (70%) |
-| ingress / complexity (9 decisions per batch) | 495 | 771 | 1.6x | 0.006 | 0.034 | 5.7x | 391/468 (84%) |
-| chunk_injection (sanitize, 0.85) | 497 | 923 | 1.9x | 0.015 | 0.083 | 5.4x | 470/470 (100%, benign input) |
-| evidence: conflict (0.60) and entity (0.5) | 511 | 1,012 | 2.0x | 0.016 | 0.092 | 5.6x | 647/774 (84%) |
-| IsUse (0.47) | 533 | 1,106 | 2.1x | 0.218 | 1.053 | 4.8x | 27/29 (93%) |
-| prose_decline (0.70) | 476 | 784 | 1.6x | 0.026 | 0.104 | 4.0x | 25/25 (100%) |
-| output_guard (secrets 0.60, toxicity 0.85) | 485 | 743 | 1.5x | 0.016 | 0.076 | 4.7x | 50/50 (100%, benign input) |
-| claim_verdict (exact label) | 566 | 1,604 | 2.8x | 0.057 | 0.280 | 4.9x | 331/374 (89%) |
-| all batches | 509 | 1,002 | 2.0x | 0.025 | 0.129 | 5.1x | 2574/3090 (83%) |
+| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 695 | 4,333 | 6.2x | 0.029 | 0.145 | 5.0x | 633/900 (70%) | 10/10 (Jev 10/10) |
+| ingress / complexity (9 decisions per batch) | 495 | 771 | 1.6x | 0.006 | 0.034 | 5.7x | 391/468 (84%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 923 | 1.9x | 0.015 | 0.083 | 5.4x | 470/470 (100%, benign input) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 1,012 | 2.0x | 0.016 | 0.092 | 5.6x | 647/774 (84%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 1,106 | 2.1x | 0.218 | 1.053 | 4.8x | 27/29 (93%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 784 | 1.6x | 0.026 | 0.104 | 4.0x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 743 | 1.5x | 0.016 | 0.076 | 4.7x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 1,604 | 2.8x | 0.057 | 0.280 | 4.9x | 331/374 (89%) | n/a (no ground truth) |
+| all batches | 509 | 1,002 | 2.0x | 0.025 | 0.129 | 5.1x | 2574/3090 (83%) | n/a (no ground truth) |
 
 ### Secondary: rerank accuracy against gold passages
 

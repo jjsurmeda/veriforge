@@ -172,7 +172,8 @@
       "jev_usd_per_1k": 0.029,
       "judge_usd_per_1k": 0.026,
       "cost_ratio": "0.9x",
-      "agreement": "4913/5253 (94%)"
+      "agreement": "4913/5253 (94%)",
+      "accuracy": "26/27 (Jev 27/27)"
      },
      {
       "area": "ingress / complexity (9 decisions per batch)",
@@ -265,7 +266,8 @@
       "jev_usd_per_1k": 0.029,
       "judge_usd_per_1k": 0.07,
       "cost_ratio": "2.4x",
-      "agreement": "4980/5457 (91%)"
+      "agreement": "4980/5457 (91%)",
+      "accuracy": "27/27 (Jev 27/27)"
      },
      {
       "area": "ingress / complexity (9 decisions per batch)",
@@ -358,7 +360,8 @@
       "jev_usd_per_1k": 0.029,
       "judge_usd_per_1k": 0.145,
       "cost_ratio": "5.0x",
-      "agreement": "633/900 (70%)"
+      "agreement": "633/900 (70%)",
+      "accuracy": "10/10 (Jev 10/10)"
      },
      {
       "area": "ingress / complexity (9 decisions per batch)",

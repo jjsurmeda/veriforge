@@ -4,6 +4,8 @@ import data from './benchmarks.json'
  *  purpose: no live comparison and no model calls. Each table names the run
  *  it came from. */
 type DecisionRow = (typeof data.decision_layer.rows)[number]
+/** Candidate rows may carry a secondary accuracy cell (rerank only: no other area has ground truth). */
+type CandidateRow = DecisionRow & { accuracy?: string }
 
 export type DecisionCandidate = {
   id: string
@@ -11,7 +13,7 @@ export type DecisionCandidate = {
   note?: string
   run: string
   caveats: string[]
-  rows: DecisionRow[]
+  rows: CandidateRow[]
 }
 
 function usd(value: number): string {
@@ -35,9 +37,11 @@ function Table({ head, children }: { head: string[]; children: React.ReactNode }
   )
 }
 
-function DecisionAreaRows({ rows }: { rows: DecisionRow[] }) {
+function DecisionAreaRows({ rows }: { rows: CandidateRow[] }) {
+  const withAccuracy = rows.some((r) => r.accuracy)
+  const head = ['Area', 'Jev p50', 'Judge p50 (in-flight)', 'Speed', 'Jev $ / 1k', 'Judge $ / 1k', 'Cost', 'Agreement']
   return (
-    <Table head={['Area', 'Jev p50', 'Judge p50 (in-flight)', 'Speed', 'Jev $ / 1k', 'Judge $ / 1k', 'Cost', 'Agreement']}>
+    <Table head={withAccuracy ? [...head, 'Accuracy: gold passages kept'] : head}>
       {rows.map((r) => (
         <tr key={r.area}>
           <th scope="row" className="px-2 py-2 font-sans font-medium">{r.area}</th>
@@ -48,6 +52,7 @@ function DecisionAreaRows({ rows }: { rows: DecisionRow[] }) {
           <td className="px-2 py-2">{usd(r.judge_usd_per_1k)}</td>
           <td className="px-2 py-2">{r.cost_ratio}</td>
           <td className="px-2 py-2">{r.agreement}</td>
+          {withAccuracy && <td className="px-2 py-2">{r.accuracy ?? 'n/a'}</td>}
         </tr>
       ))}
     </Table>

@@ -116,6 +116,7 @@ describe('reranker picker and benchmarks', () => {
     expect(screen.getByRole('heading', { name: 'Jev vs microsoft/microsoft-decision-1' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Jev vs openai/gpt-6-luna-decisions' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Jev vs cloudflare/clef' })).toBeTruthy()
+    expect(screen.getByText('26/27 (Jev 27/27)')).toBeTruthy()
   })
 
   it('renders an unsupported decision candidate as a one-line note instead of a table', () => {
