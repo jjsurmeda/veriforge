@@ -242,7 +242,7 @@ Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at 
 
 | Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds |
 |---|---|---|---|---|---|---|---|
-| rerank (per passage, floor 0.455) | 882 | 1,933 | 2.2x | 0.029 | 0.025 | 0.9x | 4913/5253 (94%) |
+| rerank (per passage, floor 0.455) | 871 | 1,933 | 2.2x | 0.029 | 0.026 | 0.9x | 4913/5253 (94%) |
 | ingress / complexity (9 decisions per batch) | 495 | 652 | 1.3x | 0.006 | 0.004 | 0.7x | 401/468 (86%) |
 | chunk_injection (sanitize, 0.85) | 497 | 652 | 1.3x | 0.015 | 0.013 | 0.9x | 470/470 (100%, benign input) |
 | evidence: conflict (0.60) and entity (0.5) | 511 | 721 | 1.4x | 0.016 | 0.016 | 1.0x | 577/774 (75%) |
@@ -250,7 +250,7 @@ Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at 
 | prose_decline (0.70) | 476 | 585 | 1.2x | 0.026 | 0.015 | 0.6x | 25/25 (100%) |
 | output_guard (secrets 0.60, toxicity 0.85) | 485 | 625 | 1.3x | 0.016 | 0.011 | 0.7x | 50/50 (100%, benign input) |
 | claim_verdict (exact label) | 566 | 894 | 1.6x | 0.057 | 0.052 | 0.9x | 329/374 (88%) |
-| all batches | 523 | 713 | 1.4x | 0.027 | 0.024 | 0.9x | 6789/7443 (91%) |
+| all batches | 523 | 713 | 1.4x | 0.027 | 0.025 | 0.9x | 6789/7443 (91%) |
 
 ### Jev (`typesafe/jev-1.13`) vs `openai/gpt-6-luna-decisions`
 
@@ -274,7 +274,7 @@ Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at 
 
 | Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds |
 |---|---|---|---|---|---|---|---|
-| rerank (per passage, floor 0.455) | 882 | 4,333 | 4.9x | 0.029 | 0.024 | 0.8x | 633/900 (70%) |
+| rerank (per passage, floor 0.455) | 695 | 4,333 | 6.2x | 0.029 | 0.145 | 5.0x | 633/900 (70%) |
 | ingress / complexity (9 decisions per batch) | 495 | 771 | 1.6x | 0.006 | 0.034 | 5.7x | 391/468 (84%) |
 | chunk_injection (sanitize, 0.85) | 497 | 923 | 1.9x | 0.015 | 0.083 | 5.4x | 470/470 (100%, benign input) |
 | evidence: conflict (0.60) and entity (0.5) | 511 | 1,012 | 2.0x | 0.016 | 0.092 | 5.6x | 647/774 (84%) |
@@ -282,7 +282,36 @@ Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at 
 | prose_decline (0.70) | 476 | 784 | 1.6x | 0.026 | 0.104 | 4.0x | 25/25 (100%) |
 | output_guard (secrets 0.60, toxicity 0.85) | 485 | 743 | 1.5x | 0.016 | 0.076 | 4.7x | 50/50 (100%, benign input) |
 | claim_verdict (exact label) | 566 | 1,604 | 2.8x | 0.057 | 0.280 | 4.9x | 331/374 (89%) |
-| all batches | 523 | 1,002 | 1.9x | 0.027 | 0.052 | 1.9x | 2574/3090 (83%) |
+| all batches | 509 | 1,002 | 2.0x | 0.025 | 0.129 | 5.1x | 2574/3090 (83%) |
+
+### Secondary: rerank accuracy against gold passages
+
+Agreement with Jev measures closeness to Jev, not correctness. The only decision with ground truth
+on hand is rerank: `evals/acceptance/answer_passages.json` lists quotes a gold passage contains for
+22 of the books items. `scripts/decision_bench_accuracy.py` matches each captured rerank batch to its
+item by the question text and counts how many gold passages each model lets through the 0.455
+evidence floor, over the batches both Jev and the candidate answered ($0, offline).
+
+| Candidate | Batches with gold | Gold passages | Jev lets through | Candidate lets through |
+|---|---|---|---|---|
+| `microsoft/microsoft-decision-1` | 15 | 27 | 27 (100%) | 26 (96%) |
+| `openai/gpt-6-luna-decisions` | 15 | 27 | 27 (100%) | 27 (100%) |
+| `cloudflare/clef` | 6 | 10 | 10 (100%) | 10 (100%) |
+
+Read this as "none of them loses the answer passage on this sample", not as a ranking. Only 17 of
+the 76 rerank batches matched an item with gold quotes and 15 had a gold passage both sides
+answered, so a difference of one passage is noise. Only recall is reported: a passage with no quote
+may still be relevant, so precision cannot be scored from these labels. Claim verdict, IsUse and the
+entity guard have no ground truth here (the human labelling sheet is still empty).
+
+### Reading the latency and cost columns
+
+Candidate latency and cost are measured alone, cost from generation records. Jev's latency and cost
+come from the capture run (concurrency 4, the full pipeline running), not from a replay in the same
+session, so the speed ratios mix conditions. Rows are computed over the batches both Jev and the
+candidate answered: a candidate that rejects the large rerank batches (Microsoft 2, clef 55) is
+compared on the same smaller ones, and its cost per 1k divides by their decisions only. An earlier
+version of these tables divided by all batches, which understated clef's rerank cost 3.6x.
 
 ## What was spent
 

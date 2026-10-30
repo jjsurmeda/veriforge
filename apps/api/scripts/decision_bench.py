@@ -129,12 +129,15 @@ def aggregate(
             if k in c["answers"]
         )
         pair_n = sum(1 for b, c in ok_pairs for k in b["answers"] if k in c["answers"])
-        decisions_b = sum(b.get("batch", 0) for b in bases)
-        decisions_c = sum(c.get("batch", 0) for c in cands)
-        usd_b = sum(b.get("usd") or 0.0 for b in bases)
-        usd_c = sum(c.get("usd") or 0.0 for c in cands)
-        wall_b = [float(b["wall_ms"]) for b in bases if _ok(b)]
-        wall_c = [float(c["wall_ms"]) for c in cands if _ok(c)]
+        # Latency and cost are over the batches both sides answered, so a candidate that
+        # rejects the big rerank batches is compared on the small ones Jev also did (clef
+        # rerank cost was understated 3.6x when failed batches stayed in the denominator).
+        decisions_b = sum(b.get("batch", 0) for b, _ in ok_pairs)
+        decisions_c = sum(c.get("batch", 0) for _, c in ok_pairs)
+        usd_b = sum(b.get("usd") or 0.0 for b, _ in ok_pairs)
+        usd_c = sum(c.get("usd") or 0.0 for _, c in ok_pairs)
+        wall_b = [float(b["wall_ms"]) for b, _ in ok_pairs]
+        wall_c = [float(c["wall_ms"]) for _, c in ok_pairs]
         out[name] = {
             "batches": len(cands),
             "candidate_ok": sum(_ok(c) for c in cands),

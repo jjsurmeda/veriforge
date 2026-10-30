@@ -166,11 +166,11 @@
     "rows": [
      {
       "area": "rerank (per passage, floor 0.455)",
-      "jev_p50_ms": 882,
+      "jev_p50_ms": 871,
       "judge_p50_ms": 1933,
       "speed_ratio": "2.2x",
       "jev_usd_per_1k": 0.029,
-      "judge_usd_per_1k": 0.025,
+      "judge_usd_per_1k": 0.026,
       "cost_ratio": "0.9x",
       "agreement": "4913/5253 (94%)"
      },
@@ -346,18 +346,18 @@
     "caveats": [
      "Thresholds were calibrated on Jev; lower agreement does not prove the candidate is worse (KI-85).",
      "One draw per model, small n per area (21 to 67 usable batches), no confidence intervals.",
-     "Latency and billed rate depend on OpenRouter provider routing: DeepInfra, Cloudflare and PrimeIntellect billed ~4.6x to 5.7x the zsh.042/M list rate on prompt tokens.",
-     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens), but the endpoint rejects any batch with more than 64 questions (55 of 76 rerank batches failed unbilled; on the 21 completed rerank batches cost was zsh.145/1k, 5.0x Jev)."
+     "Latency and billed rate depend on OpenRouter provider routing: DeepInfra, Cloudflare and PrimeIntellect billed ~4.6x to 5.7x the $0.042/M list rate on prompt tokens.",
+     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens), but the endpoint rejects any batch with more than 64 questions (55 of 76 rerank batches failed unbilled; on the 21 completed rerank batches cost was $0.145/1k, 5.0x Jev)."
     ],
     "rows": [
      {
       "area": "rerank (per passage, floor 0.455)",
-      "jev_p50_ms": 882,
+      "jev_p50_ms": 695,
       "judge_p50_ms": 4333,
-      "speed_ratio": "4.9x",
+      "speed_ratio": "6.2x",
       "jev_usd_per_1k": 0.029,
-      "judge_usd_per_1k": 0.024,
-      "cost_ratio": "0.8x",
+      "judge_usd_per_1k": 0.145,
+      "cost_ratio": "5.0x",
       "agreement": "633/900 (70%)"
      },
      {

@@ -138,6 +138,24 @@ def test_a_failed_candidate_batch_is_counted_not_paired() -> None:
     assert row["candidate_p50_ms"] is None, "a failed call's wall time is not a latency"
 
 
+def test_cost_and_latency_are_over_the_batches_both_sides_answered() -> None:
+    answers = {"passage_0": _passage("off-topic")}
+    baseline = [
+        _call("b1", "rerank", answers, wall_ms=100, usd=0.001),
+        _call("b2", "rerank", answers, wall_ms=9000, usd=0.009),
+    ]
+    candidate = [
+        _call("c1", "rerank", answers, wall_ms=400, usd=0.002, payload="b1"),
+        _call("c2", "rerank", None, payload="b2"),
+    ]
+
+    row = aggregate(baseline, candidate)["rerank"]
+
+    assert row["baseline_p50_ms"] == 100, "Jev's slow b2 is not in a row the candidate failed"
+    assert row["baseline_usd_per_1k"] == pytest.approx(1.0)
+    assert row["candidate_usd_per_1k"] == pytest.approx(2.0), "not 0.002 over both batches"
+
+
 def test_a_rerank_batch_counts_once_for_latency_but_every_passage_for_agreement() -> None:
     answers = {f"passage_{i}": _passage("fully answers the question") for i in range(5)}
     same = {k: _passage("fully answers the question") for k in answers}
@@ -278,3 +296,44 @@ async def test_replay_sends_every_candidate_the_identical_state_and_questions(
     failed = [r for r in outs["bad"] if "error" in r]
     assert len(failed) == 1 and "rejects the wire shape" in failed[0]["error"]
     assert all(r["wall_ms"] >= 0 for r in outs["bad"]), "a failure still records how long it took"
+
+
+# --- rerank accuracy against gold passages -------------------------------------
+
+
+def _rerank_payload(call: str, question: str, passages: list[str]) -> dict[str, Any]:
+    questions = {
+        f"passage_{i}": {"type": "choice", "prompt": f"[Question]\n{question}\n\n[Passage]\n{p}"}
+        for i, p in enumerate(passages)
+    }
+    return {"type": "payload", "call": call, "stage": "rerank", "state": {}, "questions": questions}
+
+
+def test_a_candidate_that_drops_a_gold_passage_scores_lower_than_jev() -> None:
+    from scripts.decision_bench_accuracy import recall
+
+    turns = {"quote-darcy": "Who says how ardently I admire and love you?"}
+    quotes = {"quote-darcy": ["how ardently I admire\nand love you"]}
+    capture = [
+        _rerank_payload("b1", turns["quote-darcy"], ["how ardently I admire and love you", "x"]),
+        _call(
+            "b1",
+            "rerank",
+            {
+                "passage_0": _passage("fully answers the question"),
+                "passage_1": _passage("off-topic"),
+            },
+        ),
+    ]
+    run = [
+        _call(
+            "c1",
+            "rerank",
+            {"passage_0": _passage("off-topic"), "passage_1": _passage("off-topic")},
+            payload="b1",
+        )
+    ]
+
+    out = recall(capture, run, turns, quotes)
+
+    assert out == {"batches": 1, "gold": 1, "jev": 1, "candidate": 0}, "quote spans a line break"
