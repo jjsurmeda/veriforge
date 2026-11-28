@@ -434,6 +434,194 @@
       "agreement": "331/374 (89%)"
      }
     ]
+   },
+   {
+    "id": "typesafe/jev-1.14",
+    "unsupported": false,
+    "run": "Payload replay on 28 of the 56 books items (same 373 Jev batches captured 2026-10-27 at commit f388d91, generator DeepSeek V4 Pro, prompt v6, concurrency 4; replayed alone 2026-11-29 on commit 6291d8f). Baseline Jev is typesafe/jev-1.13 (provider TypeSafe). Served by TypeSafe (typesafe/jev-1.14-20261014); 373 of 373 batches succeeded ($0.2080 total, identical to jev-1.13).",
+    "caveats": [
+     "Thresholds were calibrated on typesafe/jev-1.13; lower agreement does not prove the candidate is worse (KI-85).",
+     "One draw per model, small n per area (25 to 76 batches), no confidence intervals.",
+     "Baseline Jev 1.13 latency came from the full-pipeline capture run whereas Jev 1.14 was replayed alone, so the 0.9x speed ratio mixes conditions.",
+     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens; 262,144-token context window accepted every rerank batch)."
+    ],
+    "rows": [
+     {
+      "area": "rerank (per passage, floor 0.455)",
+      "jev_p50_ms": 882,
+      "judge_p50_ms": 791,
+      "speed_ratio": "0.9x",
+      "jev_usd_per_1k": 0.029,
+      "judge_usd_per_1k": 0.029,
+      "cost_ratio": "1.0x",
+      "agreement": "5328/5457 (98%)",
+      "accuracy": "27/27 (Jev 27/27)"
+     },
+     {
+      "area": "ingress / complexity (9 decisions per batch)",
+      "jev_p50_ms": 495,
+      "judge_p50_ms": 463,
+      "speed_ratio": "0.9x",
+      "jev_usd_per_1k": 0.006,
+      "judge_usd_per_1k": 0.006,
+      "cost_ratio": "1.0x",
+      "agreement": "448/468 (96%)"
+     },
+     {
+      "area": "chunk_injection (sanitize, 0.85)",
+      "jev_p50_ms": 497,
+      "judge_p50_ms": 467,
+      "speed_ratio": "0.9x",
+      "jev_usd_per_1k": 0.015,
+      "judge_usd_per_1k": 0.015,
+      "cost_ratio": "1.0x",
+      "agreement": "470/470 (100%, benign input)"
+     },
+     {
+      "area": "evidence: conflict (0.60) and entity (0.5)",
+      "jev_p50_ms": 511,
+      "judge_p50_ms": 478,
+      "speed_ratio": "0.9x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.016,
+      "cost_ratio": "1.0x",
+      "agreement": "709/774 (92%)"
+     },
+     {
+      "area": "IsUse (0.47)",
+      "jev_p50_ms": 533,
+      "judge_p50_ms": 479,
+      "speed_ratio": "0.9x",
+      "jev_usd_per_1k": 0.218,
+      "judge_usd_per_1k": 0.218,
+      "cost_ratio": "1.0x",
+      "agreement": "29/29 (100%)"
+     },
+     {
+      "area": "prose_decline (0.70)",
+      "jev_p50_ms": 476,
+      "judge_p50_ms": 457,
+      "speed_ratio": "1.0x",
+      "jev_usd_per_1k": 0.026,
+      "judge_usd_per_1k": 0.026,
+      "cost_ratio": "1.0x",
+      "agreement": "25/25 (100%)"
+     },
+     {
+      "area": "output_guard (secrets 0.60, toxicity 0.85)",
+      "jev_p50_ms": 485,
+      "judge_p50_ms": 467,
+      "speed_ratio": "1.0x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.016,
+      "cost_ratio": "1.0x",
+      "agreement": "50/50 (100%, benign input)"
+     },
+     {
+      "area": "claim_verdict (exact label)",
+      "jev_p50_ms": 566,
+      "judge_p50_ms": 513,
+      "speed_ratio": "0.9x",
+      "jev_usd_per_1k": 0.057,
+      "judge_usd_per_1k": 0.057,
+      "cost_ratio": "1.0x",
+      "agreement": "356/374 (95%)"
+     }
+    ]
+   },
+   {
+    "id": "google/gemini-decision-1",
+    "unsupported": false,
+    "run": "Payload replay on 28 of the 56 books items (same 373 Jev batches captured 2026-10-27 at commit f388d91, generator DeepSeek V4 Pro, prompt v6, concurrency 4; replayed alone 2026-11-29 on commit 6291d8f). Baseline Jev is typesafe/jev-1.13 (provider TypeSafe). Served by Google AI Studio (google/gemini-decision-1-20261111); 370 of 373 batches succeeded ($0.4650 total), 3 batches (2 rerank, 1 sanitize) failed HTTP 400 (User location is not supported for the API use) from upstream routing.",
+    "caveats": [
+     "Thresholds were calibrated on typesafe/jev-1.13; lower agreement does not prove the candidate is worse (KI-85).",
+     "One draw per model, small n per area (25 to 74 usable batches), no confidence intervals.",
+     "Latency and billed tokens depend on OpenRouter provider routing (served by Google AI Studio; 3 batches returned HTTP 400 geo-restriction errors unrelated to batch size).",
+     "Context truncation (_truncate_state at 28,000 state tokens) changed 0 of 373 inputs (max state 70 tokens; 262,144-token context window accepted the largest 107-passage rerank batches)."
+    ],
+    "rows": [
+     {
+      "area": "rerank (per passage, floor 0.455)",
+      "jev_p50_ms": 887,
+      "judge_p50_ms": 1042,
+      "speed_ratio": "1.2x",
+      "jev_usd_per_1k": 0.029,
+      "judge_usd_per_1k": 0.065,
+      "cost_ratio": "2.3x",
+      "agreement": "5142/5408 (95%)",
+      "accuracy": "27/27 (Jev 27/27)"
+     },
+     {
+      "area": "ingress / complexity (9 decisions per batch)",
+      "jev_p50_ms": 495,
+      "judge_p50_ms": 554,
+      "speed_ratio": "1.1x",
+      "jev_usd_per_1k": 0.006,
+      "judge_usd_per_1k": 0.013,
+      "cost_ratio": "2.1x",
+      "agreement": "426/468 (91%)"
+     },
+     {
+      "area": "chunk_injection (sanitize, 0.85)",
+      "jev_p50_ms": 496,
+      "judge_p50_ms": 589,
+      "speed_ratio": "1.2x",
+      "jev_usd_per_1k": 0.015,
+      "judge_usd_per_1k": 0.035,
+      "cost_ratio": "2.3x",
+      "agreement": "463/463 (100%, benign input)"
+     },
+     {
+      "area": "evidence: conflict (0.60) and entity (0.5)",
+      "jev_p50_ms": 511,
+      "judge_p50_ms": 584,
+      "speed_ratio": "1.1x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.039,
+      "cost_ratio": "2.4x",
+      "agreement": "677/774 (87%)"
+     },
+     {
+      "area": "IsUse (0.47)",
+      "jev_p50_ms": 533,
+      "judge_p50_ms": 586,
+      "speed_ratio": "1.1x",
+      "jev_usd_per_1k": 0.218,
+      "judge_usd_per_1k": 0.47,
+      "cost_ratio": "2.2x",
+      "agreement": "26/29 (90%)"
+     },
+     {
+      "area": "prose_decline (0.70)",
+      "jev_p50_ms": 476,
+      "judge_p50_ms": 531,
+      "speed_ratio": "1.1x",
+      "jev_usd_per_1k": 0.026,
+      "judge_usd_per_1k": 0.043,
+      "cost_ratio": "1.6x",
+      "agreement": "25/25 (100%)"
+     },
+     {
+      "area": "output_guard (secrets 0.60, toxicity 0.85)",
+      "jev_p50_ms": 485,
+      "judge_p50_ms": 534,
+      "speed_ratio": "1.1x",
+      "jev_usd_per_1k": 0.016,
+      "judge_usd_per_1k": 0.03,
+      "cost_ratio": "1.8x",
+      "agreement": "50/50 (100%, benign input)"
+     },
+     {
+      "area": "claim_verdict (exact label)",
+      "jev_p50_ms": 566,
+      "judge_p50_ms": 621,
+      "speed_ratio": "1.1x",
+      "jev_usd_per_1k": 0.057,
+      "judge_usd_per_1k": 0.123,
+      "cost_ratio": "2.2x",
+      "agreement": "314/374 (84%)"
+     }
+    ]
    }
   ]
  }

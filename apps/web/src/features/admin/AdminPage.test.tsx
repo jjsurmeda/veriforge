@@ -116,6 +116,8 @@ describe('reranker picker and benchmarks', () => {
     expect(screen.getByRole('heading', { name: 'Jev vs microsoft/microsoft-decision-1' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Jev vs openai/gpt-6-luna-decisions' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Jev vs cloudflare/clef' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Jev vs typesafe/jev-1.14' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Jev vs google/gemini-decision-1' })).toBeTruthy()
     expect(screen.getByText('26/27 (Jev 27/27)')).toBeTruthy()
   })
 
