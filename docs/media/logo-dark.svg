@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="276" height="80" viewBox="0 0 276 80" fill="none">
+  <rect x="8" y="8" width="64" height="64" rx="16" fill="#22201E" stroke="#3D3833" stroke-width="1.5"/>
+  <path d="M40 20L26 26V38C26 48.2 32.0 57.3 40 60C48.0 57.3 54 48.2 54 38V26L40 20Z" stroke="#E09153" stroke-width="2.5" stroke-linejoin="round" fill="rgba(224,145,83,0.12)"/>
+  <path d="M33.5 39.5L38 44L47 34.5" stroke="#F4F3F1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="88" y="43" fill="#F4F3F1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.8">Veriforge</text>
+  <text x="90" y="64" fill="#E09153" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="2.6">EVIDENCE WORKBENCH</text>
+</svg>
