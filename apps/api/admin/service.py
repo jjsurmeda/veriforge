@@ -2,22 +2,27 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
+from typing import cast as typing_cast
 from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from auth import invites
 from db.models import (
     AuditLog,
+    Feedback,
     Invite,
     LlmProvider,
+    Message,
     Model,
     ModelRole,
     Plan,
+    Run,
     Setting,
     User,
     UserQuotaOverride,
@@ -29,6 +34,9 @@ from netguard import BlockedAddress, assert_public_url
 from providers.credentials import decrypt_provider_key, encrypt_provider_key
 from runtime import RuntimeSettings
 from schemas.admin import (
+    AdminFeedbackItemOut,
+    AdminFeedbackListOut,
+    AdminFeedbackSummaryOut,
     AdminModelOut,
     AuditOut,
     DecisionBreakerOut,
@@ -957,3 +965,99 @@ async def revoke_invite(
         after={"status": invites.status_of(invite)},
     )
     return InviteOut(**invites.invite_out(invite))
+
+
+async def list_feedback(
+    session: AsyncSession,
+    *,
+    rating: str | None = None,
+    include_demo: bool = False,
+    limit: int = 50,
+) -> AdminFeedbackListOut:
+    # Summary covers the full include_demo-filtered population so switching
+    # the table filter between All / Dislikes / Likes keeps the rates stable.
+    summary_stmt = select(Feedback.rating, Feedback.reason).join(
+        User, Feedback.user_id == User.id
+    )
+    if not include_demo:
+        summary_stmt = summary_stmt.where(User.role != "demo")
+    summary_rows = (await session.execute(summary_stmt)).all()
+
+    up_count = 0
+    down_count = 0
+    by_reason: dict[str, int] = {}
+    for row_rating, row_reason in summary_rows:
+        if row_rating == "up":
+            up_count += 1
+        elif row_rating == "down":
+            down_count += 1
+            if row_reason:
+                by_reason[row_reason] = by_reason.get(row_reason, 0) + 1
+    total = up_count + down_count
+    up_rate = (up_count / total) if total > 0 else None
+
+    prev_user_msg = aliased(Message)
+    question_subq = (
+        select(prev_user_msg.content)
+        .where(
+            prev_user_msg.chat_id == Message.chat_id,
+            prev_user_msg.role == "user",
+            prev_user_msg.created_at <= Message.created_at,
+        )
+        .order_by(prev_user_msg.created_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+    items_stmt = (
+        select(Feedback, Message, User, Run, question_subq.label("question"))
+        .join(Message, Feedback.message_id == Message.id)
+        .join(User, Feedback.user_id == User.id)
+        .outerjoin(Run, Run.message_id == Message.id)
+    )
+    if not include_demo:
+        items_stmt = items_stmt.where(User.role != "demo")
+    if rating is not None:
+        items_stmt = items_stmt.where(Feedback.rating == rating)
+    items_stmt = items_stmt.order_by(Feedback.updated_at.desc()).limit(limit)
+
+    rows = (await session.execute(items_stmt)).all()
+    items: list[AdminFeedbackItemOut] = []
+    for fb, message, user, run, question in rows:
+        faithfulness: float | None = None
+        if run is not None and isinstance(run.metrics, dict):
+            raw_f = run.metrics.get("faithfulness")
+            if isinstance(raw_f, int | float):
+                faithfulness = float(raw_f)
+        items.append(
+            AdminFeedbackItemOut(
+                id=fb.id,
+                message_id=fb.message_id,
+                chat_id=message.chat_id,
+                run_id=run.id if run is not None else None,
+                rating=typing_cast(Literal["up", "down"], fb.rating),
+                reason=fb.reason,
+                comment=fb.comment,
+                user_email=user.email,
+                user_role=user.role,
+                message_status=message.status,
+                mode=run.mode if run is not None else None,
+                model_id=run.model_id if run is not None else None,
+                faithfulness=faithfulness,
+                question_snippet=question[:300] if isinstance(question, str) else None,
+                answer_snippet=message.content[:500],
+                created_at=fb.created_at,
+                updated_at=fb.updated_at,
+            )
+        )
+
+    return AdminFeedbackListOut(
+        summary=AdminFeedbackSummaryOut(
+            total=total,
+            up_count=up_count,
+            down_count=down_count,
+            up_rate=up_rate,
+            by_reason=by_reason,
+        ),
+        items=items,
+    )

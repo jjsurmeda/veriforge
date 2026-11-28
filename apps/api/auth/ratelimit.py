@@ -100,10 +100,12 @@ SCOPES: dict[str, tuple[str, str]] = {
     "signup": ("rate_limit_signup", "rate_limit_signup_window_seconds"),
     "login": ("rate_limit_login", "rate_limit_login_window_seconds"),
     "run": ("rate_limit_run", "rate_limit_run_window_seconds"),
+    "feedback": ("rate_limit_feedback", "rate_limit_feedback_window_seconds"),
 }
 
 _auth_limiter: RateLimiter | None = None
 _run_limiter: RateLimiter | None = None
+_feedback_limiter: RateLimiter | None = None
 
 
 def _settings_for(scope: str) -> tuple[int, float]:
@@ -112,20 +114,27 @@ def _settings_for(scope: str) -> tuple[int, float]:
     return int(getattr(settings, limit_setting)), float(getattr(settings, window_setting))
 
 
-def limiter_for(scope: Literal["signup", "login", "run"]) -> RateLimiter:
+def limiter_for(scope: Literal["signup", "login", "run", "feedback"]) -> RateLimiter:
     """The process-wide limiter for a scope, built from current settings.
 
     Rebuilt whenever the settings change under it (tests do this constantly,
     and an admin changing a limit should take effect without a restart), by
     comparing the built limit/window to what the cached one was built from.
     """
-    global _auth_limiter, _run_limiter
+    global _auth_limiter, _run_limiter, _feedback_limiter
     limit, window = _settings_for(scope)
-    existing = _run_limiter if scope == "run" else _auth_limiter
+    if scope == "run":
+        existing = _run_limiter
+    elif scope == "feedback":
+        existing = _feedback_limiter
+    else:
+        existing = _auth_limiter
     if existing is None or existing.limit != limit or existing.window_seconds != window:
         fresh = RateLimiter(limit=limit, window_seconds=window)
         if scope == "run":
             _run_limiter = fresh
+        elif scope == "feedback":
+            _feedback_limiter = fresh
         else:
             _auth_limiter = fresh
         return fresh
@@ -134,13 +143,14 @@ def limiter_for(scope: Literal["signup", "login", "run"]) -> RateLimiter:
 
 def reset_all() -> None:
     """Drop every bucket. Test-support only; never called in a request."""
-    global _auth_limiter, _run_limiter
+    global _auth_limiter, _run_limiter, _feedback_limiter
     _auth_limiter = None
     _run_limiter = None
+    _feedback_limiter = None
 
 
 def enforce(
-    scope: Literal["signup", "login", "run"],
+    scope: Literal["signup", "login", "run", "feedback"],
     *,
     ip: str | None,
     user_id: str | None = None,

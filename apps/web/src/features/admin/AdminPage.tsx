@@ -8,6 +8,7 @@ import {
   CreditCard,
   History,
   Library as LibraryIcon,
+  MessageSquareText,
   Plus,
   RefreshCw,
   Save,
@@ -56,6 +57,7 @@ import type {
 } from '../../generated/types.gen'
 import { BenchmarksPanel } from './BenchmarksPanel'
 import { DecisionLayerPanel } from './DecisionLayerPanel'
+import { FeedbackPanel } from './FeedbackPanel'
 import { SharedLibraryPanel } from './SharedLibraryPanel'
 import { useMe } from '../auth/hooks/useMe'
 import { unwrap } from '../../lib/api'
@@ -70,6 +72,7 @@ type Section =
   | 'library'
   | 'plans'
   | 'users'
+  | 'feedback'
   | 'audit'
 
 function valueAt(data: Record<string, unknown>, path: string, fallback: number): number {
@@ -414,6 +417,7 @@ export function AdminPage() {
     ['benchmarks', 'Benchmarks', <BarChart3 key="benchmarks" size={14} aria-hidden="true" />],
     ['plans', 'Plans', <CreditCard key="plans" size={14} aria-hidden="true" />],
     ['users', 'Users', <Users key="users" size={14} aria-hidden="true" />],
+    ['feedback', 'Feedback', <MessageSquareText key="feedback" size={14} aria-hidden="true" />],
     ['audit', 'Audit', <History key="audit" size={14} aria-hidden="true" />],
   ]
 
@@ -445,11 +449,11 @@ export function AdminPage() {
               key={id}
               type="button"
               onClick={() => setSection(id)}
-              className={`inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring ${
-                section === id ? 'bg-raised text-fg' : 'text-fg-muted hover:bg-raised-hover hover:text-fg'
+              className={`pressable inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs font-medium transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring ${
+                section === id ? 'border-accent-border bg-accent-soft text-fg' : 'border-transparent text-fg-muted hover:bg-raised-hover hover:text-fg'
               }`}
             >
-              {icon}
+              <span className={section === id ? 'text-accent' : undefined}>{icon}</span>
               {label}
             </button>
           ))}
@@ -620,6 +624,11 @@ export function AdminPage() {
                  {(users.data ?? []).map((user: UserOut) => <UserRow key={user.id} user={user} onUpdate={(body) => userUpdate.mutate({ id: user.id, body })} />)}
                </div>
              </Panel>
+          )}
+          {section === 'feedback' && (
+            <Panel title="Response feedback" icon={<MessageSquareText size={14} strokeWidth={1.75} aria-hidden="true" />}>
+              <FeedbackPanel />
+            </Panel>
           )}
           {section === 'audit' && (
              <Panel title="Audit log" icon={<History size={14} strokeWidth={1.75} aria-hidden="true" />}>

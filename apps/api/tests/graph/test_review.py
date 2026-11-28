@@ -204,6 +204,36 @@ class TestParseClaims:
         claims = parse_claims(response)
         assert [claim.text for claim in claims] == ["The AW-2000-XP is rated IP68."]
 
+    def test_recovers_from_commentary_trailing_comma_and_malformed_entry(self) -> None:
+        wrapped = (
+            "Here are the extracted claims:\n"
+            '[{"claim": "jQuery aliases $().", "citation_ids": [1], "is_factual": true},]\n'
+            "Hope this helps."
+        )
+        claims = parse_claims(wrapped)
+        assert [c.text for c in claims] == ["jQuery aliases $()."]
+
+        obj_wrapped = (
+            '{"claims": [{"claim": "Selectors return a jQuery object.", "citation_ids": [2]}]}'
+        )
+        claims = parse_claims(obj_wrapped)
+        assert len(claims) == 1
+        assert claims[0].citation_ids == [2]
+
+        broken_middle = (
+            '[{"claim": "Include jQuery in your web page.",'
+            ' "citation_ids": [1], "is_factual": true},'
+            ' {"claim": "Use $("p.more") to select paragraphs.",'
+            ' "citation_ids": [1], "is_factual": true},'
+            ' {"claim": "Pass a function to $() for DOM ready.",'
+            ' "citation_ids": [2], "is_factual": true}]'
+        )
+        claims = parse_claims(broken_middle)
+        assert [c.text for c in claims] == [
+            "Include jQuery in your web page.",
+            "Pass a function to $() for DOM ready.",
+        ]
+
 
 class _RecordingEngine:
     """decide() that answers every question `supported` and records calls."""

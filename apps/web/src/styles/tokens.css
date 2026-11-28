@@ -17,6 +17,9 @@
   --color-fg-subtle: var(--fg-subtle);
   --color-fg-faint: var(--fg-faint);
   --color-on-strong: var(--on-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
   --color-focus-ring: var(--focus-ring);
   --color-success: var(--status-success);
   --color-warning: var(--status-warning);
@@ -68,7 +71,12 @@
   --fg-subtle: #8c8b8b;
   --fg-faint: #636260;
   --on-strong: #171615;
-  --focus-ring: rgb(229 228 227 / 0.45);
+  /* Forge Ember: warm copper accent reserved for selected/active states and
+     keyboard focus, harmonising with the warm charcoal canvas (7.4:1 on #171615). */
+  --accent: #e09153;
+  --accent-soft: rgb(224 145 83 / 0.14);
+  --accent-border: rgb(224 145 83 / 0.45);
+  --focus-ring: rgb(224 145 83 / 0.55);
   /* The status ramp moved for the same reason as `fg-subtle`, measured the
      same way (axe, WCAG 2.1 AA, 4.5:1 for text at these sizes): success was
      4.40:1 and danger 3.56:1 on `--bg-raised-hover`, the surface a hover row
@@ -105,7 +113,11 @@
   --fg-subtle: #66655f;
   --fg-faint: #aaa7a1;
   --on-strong: #fbfaf8;
-  --focus-ring: rgb(29 28 27 / 0.45);
+  /* Forge Ember (light): deeper burnt copper to hold 5.6:1 on #fbfaf8. */
+  --accent: #a65212;
+  --accent-soft: rgb(166 82 18 / 0.10);
+  --accent-border: rgb(166 82 18 / 0.40);
+  --focus-ring: rgb(166 82 18 / 0.50);
   /* Light moved further than dark because light surfaces are the shallow end:
      all three sat between 3.23:1 (success on `--bg-raised-hover`) and 4.29:1
      (warning on `--bg-surface`). These measure 4.66, 4.57 and 4.59 there —

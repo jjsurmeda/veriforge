@@ -133,9 +133,9 @@ export function ChatSidebar({
     return (
       <Fragment key={chat.id}>
       <div
-        className={`group relative flex min-h-10 items-center rounded-lg max-lg:min-h-11 transition-[background-color,color] duration-150 ease-out ${
+        className={`group relative flex min-h-10 items-center rounded-lg border max-lg:min-h-11 transition-[background-color,color,border-color] duration-150 ease-out ${
           rail ? 'justify-center px-1' : 'gap-0.5 px-1'
-        } ${active ? 'bg-raised text-fg' : 'text-fg-muted hover:bg-raised-hover hover:text-fg'}`}
+        } ${active ? 'border-accent-border bg-accent-soft font-medium text-fg' : 'border-transparent text-fg-muted hover:bg-raised-hover hover:text-fg'}`}
       >
         {editingChatId === chat.id ? (
           <div className="flex min-w-0 flex-1 items-center gap-1 px-1">

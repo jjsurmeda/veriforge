@@ -48,6 +48,7 @@ documentstatus = Enum(
 )
 chunksource = Enum("document", "web", name="chunksource", create_type=True)
 usageledgerstatus = Enum("reserved", "settled", name="usageledgerstatus", create_type=True)
+feedbackrating = Enum("up", "down", name="feedbackrating", create_type=True)
 
 
 class Base(DeclarativeBase):
@@ -616,6 +617,34 @@ class Citation(Base):
     p_supported: Mapped[float | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Feedback(Base):
+    """User thumbs up/down feedback on an assistant message (CH-10, TRD §13)."""
+
+    __tablename__ = "feedback"
+    __table_args__ = (
+        UniqueConstraint("message_id", "user_id", name="uq_feedback_message_user"),
+        Index("ix_feedback_message", "message_id"),
+        Index("ix_feedback_rating_created", "rating", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    rating: Mapped[str] = mapped_column(feedbackrating, nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
 

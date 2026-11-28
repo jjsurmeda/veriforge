@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     rate_limit_login_window_seconds: float = 60.0
     rate_limit_run: int = 60
     rate_limit_run_window_seconds: float = 60.0
+    rate_limit_feedback: int = 30
+    rate_limit_feedback_window_seconds: float = 60.0
 
     # Email (AC-1 password reset). `dev_log` writes the message to the
     # log instead of sending it, and is refused when ENVIRONMENT=production.

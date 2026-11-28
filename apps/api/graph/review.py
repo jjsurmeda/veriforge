@@ -160,14 +160,85 @@ def plan_delivery(
 # ahead of the list. That prefix silently parsed to zero claims — an empty
 # extraction scores a perfect 1.0 faithfulness, so the label is stripped.
 _JSON_CLAIMS_LABEL = re.compile(r"^\s*\[JSON claims\]\s*")
+_TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
+
+
+def _decode_claims_payload(text: str) -> list[object] | None:
+    """Parse a JSON array of claims (or `{"claims": [...]}`), tolerating
+    leading/trailing commentary, code fences, and trailing commas.
+
+    Does NOT accept a bare single object like `{"claim": ...}` — callers
+    expect an array (or `{"claims": [...]}`) and reject malformed shapes.
+    """
+    cleaned = _JSON_CLAIMS_LABEL.sub("", _strip_fence(text), count=1).strip()
+    if not cleaned:
+        return None
+
+    for candidate in (cleaned, _TRAILING_COMMA_RE.sub(r"\1", cleaned)):
+        try:
+            data = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, list):
+            return data
+        if isinstance(data, dict):
+            nested = data.get("claims")
+            if isinstance(nested, list):
+                return list(nested)
+        return None
+
+    # Scan for an embedded JSON array (e.g. prose + fenced or inline `[...]`).
+    # Require at least one claim dict so an inner `[1]` citation_ids list is
+    # never mistaken for the outer claims array.
+    decoder = json.JSONDecoder()
+    for source in (_TRAILING_COMMA_RE.sub(r"\1", cleaned), cleaned):
+        idx = source.find("[")
+        while idx != -1:
+            try:
+                value, _ = decoder.raw_decode(source, idx)
+            except json.JSONDecodeError:
+                idx = source.find("[", idx + 1)
+                continue
+            if isinstance(value, list) and any(
+                isinstance(item, dict) and isinstance(item.get("claim"), str) for item in value
+            ):
+                return value
+            idx = source.find("[", idx + 1)
+
+    # Last resort: if the response started a JSON array (`[`) that was
+    # truncated or had one malformed entry (e.g. unescaped quotes in a code
+    # snippet), salvage every valid claim object inside it.
+    array_start = cleaned.find("[")
+    if array_start != -1:
+        salvaged: list[object] = []
+        pos = cleaned.find("{", array_start)
+        while pos != -1:
+            try:
+                obj, end = decoder.raw_decode(cleaned, pos)
+            except json.JSONDecodeError:
+                pos = cleaned.find("{", pos + 1)
+                continue
+            if isinstance(obj, dict) and isinstance(obj.get("claim"), str):
+                salvaged.append(obj)
+            pos = cleaned.find("{", end)
+        if salvaged:
+            logger.warning(
+                "claim_extraction JSON was partially malformed; salvaged %d claims",
+                len(salvaged),
+            )
+            return salvaged
+
+    return None
 
 
 def parse_claims(response: str) -> list[ExtractedClaim]:
-    try:
-        data = json.loads(_JSON_CLAIMS_LABEL.sub("", _strip_fence(response), count=1))
-    except json.JSONDecodeError:
-        return []
-    if not isinstance(data, list):
+    data = _decode_claims_payload(response)
+    if data is None:
+        if response.strip():
+            logger.warning(
+                "claim_extraction parse failed; raw prefix=%r",
+                response.strip()[:200],
+            )
         return []
     claims: list[ExtractedClaim] = []
     for i, row in enumerate(data):

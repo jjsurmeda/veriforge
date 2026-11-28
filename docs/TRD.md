@@ -608,7 +608,7 @@ generated from it.
 | `POST /chats/{id}/runs` | Start a run: `{message, mode, source, model_id, filters}` (scope comes from the chat, ADR-002) → `{run_id}` |
 | `GET /runs/{id}/stream` | SSE event stream (live or replay from `run_events`) |
 | `POST /runs/{id}/cancel` | Cancel |
-| `POST /messages/{id}/feedback` | Thumbs and comment |
+| `POST /messages/{id}/feedback`, `DELETE /messages/{id}/feedback` | Thumbs (`up`/`down`), optional reason and comment (upsert / clear) |
 | `GET/POST /chats/{id}/documents` | The chat's own sources (list, upload) |
 | `GET /library`, `POST /library/documents` | Shared library documents and starter questions (GET: any user); upload is admin-only and always Shared |
 | `GET/PATCH/DELETE /documents/{id}`, `POST /documents/{id}/reindex`, `GET /documents/{id}/chunks` | Any document the user can see |
@@ -676,7 +676,7 @@ every table has `created_at`.
 | `run_events` | run_id, seq, type, payload jsonb | Replay |
 | `citations` | message_id, n, chunk_id, rerank_score, verdict, p_supported | |
 | `claims` | message_id, text, citation_ns, verdict, p_supported, engine | |
-| `feedback` | message_id, user_id, rating, comment | |
+| `feedback` | message_id, user_id, rating, reason, comment, updated_at | Unique `(message_id, user_id)`; `rating`: `up`, `down` |
 | `usage_ledger` | user_id, run_id, model, role, tokens_in, tokens_out, credits, status, ts | status: reserved, settled; index (user_id, ts) |
 | `llm_providers` | name, kind, base_url, api_key_enc, enabled | |
 | `models` | provider_id, model_id, price_in, price_out, context_window, capabilities jsonb, enabled | |

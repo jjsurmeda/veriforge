@@ -1,7 +1,30 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+FeedbackRating = Literal["up", "down"]
+FeedbackReason = Literal[
+    "inaccurate",
+    "missing_context",
+    "bad_citations",
+    "wrong_abstention",
+    "other",
+]
+
+
+class FeedbackIn(BaseModel):
+    rating: FeedbackRating
+    reason: FeedbackReason | None = None
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class FeedbackOut(BaseModel):
+    rating: FeedbackRating
+    reason: FeedbackReason | None = None
+    comment: str | None = None
+    updated_at: datetime
 
 
 class ChatCreate(BaseModel):
@@ -53,6 +76,8 @@ class MessageOut(BaseModel):
     # The run that produced this message. The client needs it to load that
     # message's trace from the workspace panel rather than the latest run.
     run_id: str | None = None
+    # Current user's thumbs rating and optional dislike note (CH-10).
+    feedback: FeedbackOut | None = None
 
 
 class RunFilters(BaseModel):
@@ -134,6 +159,7 @@ def message_out(
     citations: list[CitationOut] | None = None,
     metrics: dict[str, object] | None = None,
     run_id: str | None = None,
+    feedback: FeedbackOut | None = None,
 ) -> MessageOut:
     return MessageOut(
         id=str(row_id),
@@ -145,4 +171,5 @@ def message_out(
         citations=citations or [],
         metrics=metrics,
         run_id=run_id,
+        feedback=feedback,
     )

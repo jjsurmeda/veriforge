@@ -79,6 +79,16 @@ select {
     @apply transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none;
   }
 
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--fg);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--accent);
+  }
+
   .icon-button {
     @apply inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-raised-hover hover:text-fg active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring motion-reduce:transform-none motion-reduce:transition-none;
   }

@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 
 import type { MessageOut } from '../../../generated/types.gen'
 import { useChat, useMessages } from '../hooks/useChat'
+import { useFeedback } from '../hooks/useFeedback'
 import { useCancelRun, useCreateRun } from '../hooks/useRuns'
 import { useRunStream } from '../hooks/useRunStream'
 import { useQuota } from '../hooks/useQuota'
@@ -70,6 +71,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   const deleteChat = useDeleteChat()
   const createRun = useCreateRun(chatId)
   const cancelRun = useCancelRun()
+  const feedback = useFeedback(chatId)
   const quota = useQuota()
   const upload = useUploadChatDocument(chatId)
   const demoLimits = useDemoLimits()
@@ -331,7 +333,7 @@ export function ChatView({ chatId }: { chatId: string }) {
                   <button type="button" onClick={() => void messages.refetch()} className="pressable rounded-lg border border-border/40 px-2 py-1 text-xs text-danger hover:bg-raised focus-visible:outline-2 focus-visible:outline-danger">Try again</button>
                 </p>
               )}
-              <MessageList messages={messages.data ?? []} live={live} optimisticQuestion={optimisticQuestion} loaded={!messages.isPending && !messages.isError} replay={replayedTrace} mayUse={{ web: demoMayWeb, deep: demoMayDeep }} onSuggestion={(question) => void onSend(question, runOptions(deep, web))} onAbstainAction={onAbstainAction} onOpenSources={openCitations} onSelectMessage={setSelectedMessageId} onShowSteps={showSteps} onShowMetrics={showMetrics} onShowGates={showGates} />
+              <MessageList messages={messages.data ?? []} live={live} optimisticQuestion={optimisticQuestion} loaded={!messages.isPending && !messages.isError} replay={replayedTrace} mayUse={{ web: demoMayWeb, deep: demoMayDeep }} onSuggestion={(question) => void onSend(question, runOptions(deep, web))} onAbstainAction={onAbstainAction} onOpenSources={openCitations} onSelectMessage={setSelectedMessageId} onShowSteps={showSteps} onShowMetrics={showMetrics} onShowGates={showGates} onFeedbackSubmit={(messageId, body) => feedback.submit.mutateAsync({ messageId, body })} onFeedbackClear={(messageId) => feedback.clear.mutateAsync(messageId)} />
               {live?.status === 'failed' && live.error && <p role="alert" className="mx-auto flex max-w-[720px] items-start gap-2 px-4 pb-4 text-sm text-danger"><CircleX size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden="true" />{runFailureMessage(live.error, quota.data?.reset_at_5h)}</p>}
               {live?.status === 'connection_lost' && <div className="mx-auto max-w-[720px] px-4 pb-4"><button type="button" onClick={resume} className="pressable rounded-lg border border-border/40 px-3 py-1.5 text-sm text-danger hover:bg-raised focus-visible:outline-2 focus-visible:outline-danger">Connection lost — resume</button></div>}
             </div>

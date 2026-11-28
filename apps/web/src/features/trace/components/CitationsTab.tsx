@@ -81,7 +81,7 @@ export function CitationsTab({ chunks, message, query, onOpenDocument, loading, 
             const isFocused = focusSource === n
             const documentId = chunk.document_id ?? null
             return (
-              <li key={`${chunk.chunk_id}-${index}`} id={`trace-source-${n}`} aria-current={isFocused ? 'true' : undefined} className={`px-4 py-3 transition-colors duration-150 ${isFocused ? 'border-l-4 border-fg-strong bg-selected ring-1 ring-inset ring-fg-strong/40' : 'border-l-4 border-transparent hover:bg-raised-hover'}`}>
+              <li key={`${chunk.chunk_id}-${index}`} id={`trace-source-${n}`} aria-current={isFocused ? 'true' : undefined} className={`px-4 py-3 transition-colors duration-150 ${isFocused ? 'border-l-4 border-accent bg-accent-soft ring-1 ring-inset ring-accent-border' : 'border-l-4 border-transparent hover:bg-raised-hover'}`}>
                 <div className="mb-1 flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-fg">
                     <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-raised px-1 font-mono text-2xs tabular-nums text-fg-muted">{n}</span>

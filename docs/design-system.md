@@ -38,7 +38,10 @@ below was sampled from `docs/design-refs/*.png`.
 | `--fg-subtle` (section labels, timestamps) | `#8c8b8b` | Perplexity "Projects" label, lightened from `#7f7e7d` to clear §9's 4.5:1 floor (5.01:1 on `--bg-sidebar`; the sampled value measured 4.19:1) |
 | `--fg-faint` (empty hints) | `#636260` (decorative text only, never for info) | Perplexity "No projects" |
 | `--on-strong` | `#171615` | text on the Share button |
-| `--focus-ring` | `#e5e4e3` at 45% opacity, 2px, offset 2px | neutral, no hue |
+| `--accent` (Forge Ember — active/selected cue) | `#e09153` | 7.4:1 on `--bg-main`; restrained copper accent for active/selected controls |
+| `--accent-soft` (selected surface tint) | `rgb(224 145 83 / 0.14)` | active nav rows, pressed chips, active tabs, focused citation |
+| `--accent-border` (selected outline) | `rgb(224 145 83 / 0.45)` | crisp hairline border on selected rows and pressed chips |
+| `--focus-ring` | `rgb(224 145 83 / 0.55)`, 2px, offset 2px | Forge Ember focus ring |
 
 **Light** (the references have none; derived by inverting the same warm scale):
 
@@ -56,6 +59,9 @@ below was sampled from `docs/design-refs/*.png`.
 | `--fg-muted` | `#63625e` |
 | `--fg-subtle` | `#66655f` |
 | `--on-strong` | `#fbfaf8` |
+| `--accent` | `#a65212` |
+| `--accent-soft` | `rgb(166 82 18 / 0.10)` |
+| `--accent-border` | `rgb(166 82 18 / 0.40)` |
 
 Both moved for the same reason as the dark `--fg-subtle`: the sampled values
 measured 4.49:1 and 3.16:1 on the light surfaces, below §9's floor.
@@ -126,7 +132,7 @@ The answer surface is direct prose on the canvas. It is not a card, and it does 
 - Assistant message: no bubble; serif prose with a 20px Bot avatar and `Answer` label.
 - Inline citations: compact `surface-raised` pills with file icon, short document label, verdict dot, hover preview, and click-to-workspace behavior.
 - Keep the existing horizontal source-card row in addition to the `N sources` pill.
-- Answer actions: client-side Copy and Link to message are allowed. Do not add thumbs or regenerate without an existing API.
+- Answer actions: client-side Copy and Link to message, plus Helpful / Not helpful feedback (`POST`/`DELETE /messages/{id}/feedback`) with an inline dislike disclosure tray for optional reason chips and comment. Do not add regenerate without an existing API.
 - Related follow-ups: full-width hairline rows under a `Related` heading. Preserve the existing `Suggested follow-ups:` copy for parity and e2e compatibility.
 
 ### Left sidebar

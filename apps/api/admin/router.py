@@ -9,6 +9,7 @@ from admin import service
 from auth.deps import AdminOrDemoUser, AdminUser, CurrentUser
 from db.session import SessionDep
 from schemas.admin import (
+    AdminFeedbackListOut,
     AdminModelOut,
     AuditOut,
     DecisionStatsOut,
@@ -225,6 +226,19 @@ async def audit(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[AuditOut]:
     return await service.list_audit(session, limit=limit)
+
+
+@router.get("/feedback", response_model=AdminFeedbackListOut)
+async def feedback(
+    _: AdminUser,
+    session: SessionDep,
+    rating: Annotated[str | None, Query(pattern="^(up|down)$")] = None,
+    include_demo: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AdminFeedbackListOut:
+    return await service.list_feedback(
+        session, rating=rating, include_demo=include_demo, limit=limit
+    )
 
 
 # --- invites (item 4) -----------------------------------------------------

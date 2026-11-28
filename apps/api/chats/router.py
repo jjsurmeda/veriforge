@@ -1,6 +1,8 @@
 """Chat CRUD, messages, run creation (TRD §12). Ownership filters are
 injected server-side on every query (CLAUDE.md non-negotiable)."""
 
+from datetime import UTC, datetime
+from typing import cast as typing_cast
 from uuid import UUID
 
 from fastapi import APIRouter, Request, UploadFile
@@ -23,6 +25,7 @@ from db.models import (
     Citation,
     Collection,
     Document,
+    Feedback,
     LlmProvider,
     Message,
     Model,
@@ -49,6 +52,10 @@ from schemas.chats import (
     ChatOut,
     ChatPatch,
     CitationOut,
+    FeedbackIn,
+    FeedbackOut,
+    FeedbackRating,
+    FeedbackReason,
     MessageOut,
     RerankerOut,
     RunCreateRequest,
@@ -75,6 +82,39 @@ class DemoNotAllowed(AppError):
     showing a generic failure."""
 
     status_code = 403
+
+
+class MessageNotFound(AppError):
+    status_code = 404
+
+
+class MessageNotRatable(AppError):
+    status_code = 422
+
+
+_RATABLE_STATUSES = {"complete", "abstained"}
+
+
+def _feedback_out(row: Feedback) -> FeedbackOut:
+    return FeedbackOut(
+        rating=typing_cast(FeedbackRating, row.rating),
+        reason=typing_cast(FeedbackReason | None, row.reason),
+        comment=row.comment,
+        updated_at=row.updated_at,
+    )
+
+
+async def _owned_message(session: AsyncSession, user: User, message_id: UUID) -> Message:
+    message = (
+        await session.execute(
+            select(Message)
+            .join(Chat, Message.chat_id == Chat.id)
+            .where(Message.id == message_id, Chat.user_id == user.id)
+        )
+    ).scalar_one_or_none()
+    if message is None:
+        raise MessageNotFound("message_not_found", "Message not found")
+    return message
 
 
 async def _owned_chat(session: AsyncSession, user: User, chat_id: UUID) -> Chat:
@@ -315,6 +355,21 @@ async def list_messages(
         run.message_id: run.metrics for run in runs
     }
     run_id_by_message: dict[UUID, str] = {run.message_id: str(run.id) for run in runs}
+    feedback_rows = (
+        (
+            await session.execute(
+                select(Feedback).where(
+                    Feedback.message_id.in_([m.id for m in messages]),
+                    Feedback.user_id == user.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    feedback_by_message: dict[UUID, FeedbackOut] = {
+        row.message_id: _feedback_out(row) for row in feedback_rows
+    }
     return [
         message_out(
             m.id,
@@ -326,9 +381,82 @@ async def list_messages(
             by_message.get(m.id, []),
             metrics_by_message.get(m.id),
             run_id_by_message.get(m.id),
+            feedback_by_message.get(m.id),
         )
         for m in messages
     ]
+
+
+@router.post("/messages/{message_id}/feedback", response_model=FeedbackOut)
+async def upsert_message_feedback(
+    message_id: UUID,
+    body: FeedbackIn,
+    request: Request,
+    user: CurrentUser,
+    session: SessionDep,
+) -> FeedbackOut:
+    ratelimit.enforce("feedback", ip=_client_ip(request), user_id=str(user.id))
+    message = await _owned_message(session, user, message_id)
+    if message.role != "assistant" or message.status not in _RATABLE_STATUSES:
+        raise MessageNotRatable(
+            "message_not_ratable",
+            "Feedback is only available for completed or abstained assistant answers",
+        )
+    cleaned_comment = body.comment.strip() if body.comment is not None else None
+    if cleaned_comment == "":
+        cleaned_comment = None
+    reason = None if body.rating == "up" else body.reason
+    comment = None if body.rating == "up" else cleaned_comment
+
+    existing = (
+        await session.execute(
+            select(Feedback).where(
+                Feedback.message_id == message.id,
+                Feedback.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    now = datetime.now(UTC)
+    if existing is not None:
+        existing.rating = body.rating
+        existing.reason = reason
+        existing.comment = comment
+        existing.updated_at = now
+        row = existing
+    else:
+        row = Feedback(
+            message_id=message.id,
+            user_id=user.id,
+            rating=body.rating,
+            reason=reason,
+            comment=comment,
+            updated_at=now,
+        )
+        session.add(row)
+    await session.flush()
+    await session.commit()
+    return _feedback_out(row)
+
+
+@router.delete("/messages/{message_id}/feedback", status_code=204)
+async def delete_message_feedback(
+    message_id: UUID,
+    user: CurrentUser,
+    session: SessionDep,
+) -> None:
+    message = await _owned_message(session, user, message_id)
+    existing = (
+        await session.execute(
+            select(Feedback).where(
+                Feedback.message_id == message.id,
+                Feedback.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        await session.delete(existing)
+        await session.flush()
+        await session.commit()
 
 
 async def _assert_model_available(

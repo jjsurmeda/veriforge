@@ -75,7 +75,7 @@ function ToggleChip({
       onClick={() => onToggle(!pressed)}
       className={`pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs max-lg:h-11 transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40 ${
         pressed
-          ? 'border border-border-strong bg-raised text-fg'
+          ? 'border border-accent-border bg-accent-soft font-medium text-accent'
           : 'border border-transparent text-fg-muted hover:bg-raised-hover hover:text-fg'
       }`}
     >

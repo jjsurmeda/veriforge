@@ -16,7 +16,13 @@ import {
 } from 'lucide-react'
 
 import { formatCredits } from '../../../lib/format'
-import type { Abstain, Decision, MessageOut, RetrievedChunk } from '../../../generated/types.gen'
+import type { Abstain, Decision, FeedbackIn, MessageOut, RetrievedChunk } from '../../../generated/types.gen'
+import {
+  DislikeFeedbackTray,
+  FeedbackThumbButtons,
+  isRatableMessage,
+  type FeedbackReason,
+} from './MessageFeedback'
 import {
   CitationChip,
   VerdictBadge,
@@ -51,6 +57,8 @@ interface Props {
    *  empty-thread hint is not claimed about a thread that may have messages. */
   loaded?: boolean
   optimisticQuestion?: string | null
+  onFeedbackSubmit?: (messageId: string, body: FeedbackIn) => Promise<unknown>
+  onFeedbackClear?: (messageId: string) => Promise<unknown>
 }
 
 const CITATION_RE = /\[(\d{1,2})\]/g
@@ -143,7 +151,13 @@ function fmt(n: number | null | undefined, digits = 2): string {
   return n !== null && n !== undefined ? n.toFixed(digits) : '—'
 }
 
-function AnswerFooter({ metrics }: { metrics: Record<string, unknown> | null | undefined }) {
+function AnswerFooter({
+  metrics,
+  status,
+}: {
+  metrics: Record<string, unknown> | null | undefined
+  status?: string | null
+}) {
   if (!metrics) return null
   const latency = metrics.latency_ms as Record<string, number> | undefined
   const totalMs = latency ? Object.values(latency).reduce((a, b) => a + b, 0) : null
@@ -154,6 +168,7 @@ function AnswerFooter({ metrics }: { metrics: Record<string, unknown> | null | u
   const credits = metrics.credits as number | undefined
   const contextUsed = metrics.context_used as number | undefined
   const contextWindow = metrics.context_window as number | undefined
+  const showUnscored = faithfulness === null && status === 'complete'
   const hasAnything =
     faithfulness !== null ||
     faithfulness !== undefined ||
@@ -163,6 +178,7 @@ function AnswerFooter({ metrics }: { metrics: Record<string, unknown> | null | u
   return (
     <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border pt-2 font-mono text-2xs tabular-nums text-fg-muted">
       {faithfulness !== null && faithfulness !== undefined && <span>faithful <span className="text-success"><CountUp value={faithfulness * 100} digits={0} />%</span></span>}
+      {showUnscored && <span title="No verifiable claims were extracted for this answer">faithful <span className="text-fg-subtle">—</span></span>}
       {totalMs !== null && <span><CountUp value={totalMs / 1000} digits={1} />s</span>}
       {minSupport !== null && minSupport !== undefined && <span>min support <CountUp value={minSupport} digits={2} /></span>}
       {tokensIn !== undefined && tokensOut !== undefined && <span>tokens <CountUp value={tokensIn} />/<CountUp value={tokensOut} /></span>}
@@ -256,8 +272,29 @@ function AbstentionActions({ actions, onSelect }: { actions: AbstainAction[]; on
   )
 }
 
-function MessageActions({ message, content, onShowSteps, onShowCitations, onShowMetrics }: { message: MessageOut; content: string; onShowSteps?: (message: MessageOut) => void; onShowCitations?: (message: MessageOut) => void; onShowMetrics?: (message: MessageOut) => void }) {
+function MessageActions({
+  message,
+  content,
+  onShowSteps,
+  onShowCitations,
+  onShowMetrics,
+  onFeedbackSubmit,
+  onFeedbackClear,
+}: {
+  message: MessageOut
+  content: string
+  onShowSteps?: (message: MessageOut) => void
+  onShowCitations?: (message: MessageOut) => void
+  onShowMetrics?: (message: MessageOut) => void
+  onFeedbackSubmit?: (messageId: string, body: FeedbackIn) => Promise<unknown>
+  onFeedbackClear?: (messageId: string) => Promise<unknown>
+}) {
   const [copied, setCopied] = useState(false)
+  const [trayOpen, setTrayOpen] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
+  const [feedbackError, setFeedbackError] = useState<string | null>(null)
+  const [feedbackPending, setFeedbackPending] = useState(false)
+
   const copy = async () => {
     if (!navigator.clipboard) return
     await navigator.clipboard.writeText(content)
@@ -269,22 +306,125 @@ function MessageActions({ message, content, onShowSteps, onShowCitations, onShow
     const url = `${window.location.origin}${window.location.pathname}#message-${message.id}`
     await navigator.clipboard.writeText(url)
   }
+
+  const canRate = Boolean(onFeedbackSubmit) && isRatableMessage(message)
+
+  const handleLike = async () => {
+    if (!onFeedbackSubmit) return
+    setFeedbackError(null)
+    setSavedNotice(false)
+    setTrayOpen(false)
+    try {
+      if (message.feedback?.rating === 'up') {
+        await onFeedbackClear?.(message.id)
+      } else {
+        await onFeedbackSubmit(message.id, { rating: 'up' })
+      }
+    } catch {
+      setFeedbackError('Could not save feedback. Try again.')
+    }
+  }
+
+  const handleDislike = async () => {
+    if (!onFeedbackSubmit) return
+    setFeedbackError(null)
+    setSavedNotice(false)
+    if (message.feedback?.rating === 'down') {
+      setTrayOpen(false)
+      try {
+        await onFeedbackClear?.(message.id)
+      } catch {
+        setFeedbackError('Could not clear feedback. Try again.')
+      }
+      return
+    }
+    setTrayOpen(true)
+    try {
+      await onFeedbackSubmit(message.id, { rating: 'down' })
+    } catch {
+      setFeedbackError('Could not save feedback. Try again.')
+    }
+  }
+
+  const handleTraySubmit = async (reason: FeedbackReason | null, comment: string) => {
+    if (!onFeedbackSubmit) return
+    setFeedbackError(null)
+    setFeedbackPending(true)
+    try {
+      await onFeedbackSubmit(message.id, {
+        rating: 'down',
+        reason,
+        comment: comment.trim() || null,
+      })
+      setTrayOpen(false)
+      setSavedNotice(true)
+      window.setTimeout(() => setSavedNotice(false), 2400)
+    } catch {
+      setFeedbackError('Could not save feedback details. Try again.')
+    } finally {
+      setFeedbackPending(false)
+    }
+  }
+
   return (
-    <div className="mt-3 flex items-center gap-0.5" aria-label="Answer actions">
-      <button type="button" aria-label={copied ? 'Copied' : 'Copy answer'} title={copied ? 'Copied' : 'Copy answer'} onClick={() => void copy()} className="icon-button size-8">
-        {copied ? <Check size={15} strokeWidth={1.75} className="text-success" aria-hidden="true" /> : <Copy size={15} strokeWidth={1.75} aria-hidden="true" />}
-      </button>
-      <button type="button" aria-label="Link to message" title="Link to message" onClick={() => void link()} className="icon-button size-8">
-        <Link2 size={15} strokeWidth={1.75} aria-hidden="true" />
-      </button>
-      {onShowCitations && (message.citations?.length ?? 0) > 0 && <button type="button" onClick={() => onShowCitations(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show citations</button>}
-      {onShowSteps && message.run_id && <button type="button" onClick={() => onShowSteps(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show steps</button>}
-      {onShowMetrics && message.run_id && <button type="button" onClick={() => onShowMetrics(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show all metrics</button>}
+    <div>
+      <div className="mt-3 flex flex-wrap items-center gap-0.5" aria-label="Answer actions">
+        <button type="button" aria-label={copied ? 'Copied' : 'Copy answer'} title={copied ? 'Copied' : 'Copy answer'} onClick={(event) => { event.stopPropagation(); void copy() }} className="icon-button size-8">
+          {copied ? <Check size={15} strokeWidth={1.75} className="text-success" aria-hidden="true" /> : <Copy size={15} strokeWidth={1.75} aria-hidden="true" />}
+        </button>
+        <button type="button" aria-label="Link to message" title="Link to message" onClick={(event) => { event.stopPropagation(); void link() }} className="icon-button size-8">
+          <Link2 size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+        {canRate && (
+          <FeedbackThumbButtons
+            feedback={message.feedback}
+            disabled={feedbackPending}
+            onLike={() => void handleLike()}
+            onDislike={() => void handleDislike()}
+          />
+        )}
+        {savedNotice && (
+          <span role="status" className="ml-1.5 text-xs text-fg-muted">
+            Feedback saved
+          </span>
+        )}
+        {canRate && message.feedback?.rating === 'down' && !trayOpen && !savedNotice && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              setTrayOpen(true)
+            }}
+            className="ml-1.5 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            {message.feedback.reason || message.feedback.comment ? 'Edit note' : 'Add note'}
+          </button>
+        )}
+        {onShowCitations && (message.citations?.length ?? 0) > 0 && <button type="button" onClick={() => onShowCitations(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show citations</button>}
+        {onShowSteps && message.run_id && <button type="button" onClick={() => onShowSteps(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show steps</button>}
+        {onShowMetrics && message.run_id && <button type="button" onClick={() => onShowMetrics(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show all metrics</button>}
+      </div>
+      {feedbackError && !trayOpen && (
+        <p role="alert" className="mt-1.5 text-xs text-danger">
+          {feedbackError}
+        </p>
+      )}
+      {canRate && trayOpen && (
+        <DislikeFeedbackTray
+          messageStatus={message.status}
+          initialReason={(message.feedback?.reason as FeedbackReason | null | undefined) ?? null}
+          initialComment={message.feedback?.comment ?? ''}
+          pending={feedbackPending}
+          error={feedbackError}
+          onSubmit={(reason, comment) => void handleTraySubmit(reason, comment)}
+          onDismiss={() => setTrayOpen(false)}
+        />
+      )}
     </div>
   )
 }
 
-export function MessageList({ messages, live, onSuggestion, onAbstainAction, onOpenSources, onSelectMessage, onShowSteps, onShowMetrics, onShowGates, mayUse = { web: true, deep: true }, replay, optimisticQuestion, loaded = true }: Props) {
+export function MessageList({ messages, live, onSuggestion, onAbstainAction, onOpenSources, onSelectMessage, onShowSteps, onShowMetrics, onShowGates, mayUse = { web: true, deep: true }, replay, optimisticQuestion, loaded = true, onFeedbackSubmit, onFeedbackClear }: Props) {
   const [hoveredCitation, setHoveredCitation] = useState<number | null>(null)
   const optimisticUserId = 'optimistic-user'
   const optimisticAssistantId = 'optimistic-assistant'
@@ -371,9 +511,9 @@ export function MessageList({ messages, live, onSuggestion, onAbstainAction, onO
 
                   </details>
                 )}
-                <AnswerFooter metrics={footerMetrics} />
+                <AnswerFooter metrics={footerMetrics} status={isLivePlaceholder ? null : message.status} />
 
-                 {isAssistant && <MessageActions message={message} content={content} onShowSteps={onShowSteps} onShowCitations={onOpenSources ? (msg) => onOpenSources(undefined, msg.id) : undefined} onShowMetrics={onShowMetrics} />}
+                 {isAssistant && <MessageActions message={message} content={content} onShowSteps={onShowSteps} onShowCitations={onOpenSources ? (msg) => onOpenSources(undefined, msg.id) : undefined} onShowMetrics={onShowMetrics} onFeedbackSubmit={onFeedbackSubmit} onFeedbackClear={onFeedbackClear} />}
 
                 {/* The abstain text is server-written prose, so the gate it
                     names is rendered beside it rather than inside it. Live

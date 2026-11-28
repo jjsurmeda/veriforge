@@ -74,7 +74,7 @@ export function ComposerFilters({ chatId, value, onChange, disabled }: Props) {
           disabled={disabled}
           className={`pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs transition-[background-color,color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40 max-lg:h-11 ${
             count > 0
-              ? 'border border-border-strong bg-raised text-fg'
+              ? 'border border-accent-border bg-accent-soft font-medium text-accent'
               : 'border border-transparent text-fg-muted hover:bg-raised-hover hover:text-fg'
           }`}
         >
@@ -122,7 +122,7 @@ export function ComposerFilters({ chatId, value, onChange, disabled }: Props) {
               {tags.map((tag) => {
                 const on = value.tags?.includes(tag) ?? false
                 return (
-                  <button key={tag} type="button" aria-pressed={on} onClick={() => set({ tags: toggle(value.tags, tag) })} className={`pressable min-h-8 rounded-full border px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:min-h-11 ${on ? 'border-border-strong bg-raised text-fg' : 'border-border text-fg-muted hover:bg-raised-hover'}`}>{tag}</button>
+                  <button key={tag} type="button" aria-pressed={on} onClick={() => set({ tags: toggle(value.tags, tag) })} className={`pressable min-h-8 rounded-full border px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:min-h-11 ${on ? 'border-accent-border bg-accent-soft font-medium text-accent' : 'border-border text-fg-muted hover:bg-raised-hover'}`}>{tag}</button>
                 )
               })}
             </div>

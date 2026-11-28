@@ -199,3 +199,36 @@ class InviteOut(BaseModel):
     expires_at: str | None = None
     revoked_at: str | None = None
     created_at: str | None = None
+
+
+class AdminFeedbackItemOut(BaseModel):
+    id: UUID
+    message_id: UUID
+    chat_id: UUID
+    run_id: UUID | None
+    rating: Literal["up", "down"]
+    reason: str | None
+    comment: str | None
+    user_email: str
+    user_role: str
+    message_status: str | None
+    mode: str | None
+    model_id: str | None
+    faithfulness: float | None
+    question_snippet: str | None
+    answer_snippet: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminFeedbackSummaryOut(BaseModel):
+    total: int
+    up_count: int
+    down_count: int
+    up_rate: float | None
+    by_reason: dict[str, int]
+
+
+class AdminFeedbackListOut(BaseModel):
+    summary: AdminFeedbackSummaryOut
+    items: list[AdminFeedbackItemOut]
