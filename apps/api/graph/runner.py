@@ -60,6 +60,11 @@ from graph.stages.run_fast import run_fast
 from graph.suggestions import generate_suggestions
 from observability import signals
 from providers.credentials import decrypt_provider_key
+from providers.integrations import (
+    load_integration_keys,
+    reset_integration_keys,
+    set_integration_keys,
+)
 from providers.llm import classify_provider_error
 from quota.service import settle_run
 from quota.usage import UsageContext, get_usage_context, reset_usage_context, set_usage_context
@@ -138,9 +143,10 @@ async def drain_background_tasks() -> None:
 
 async def _runtime_context(
     session_factory: async_sessionmaker[AsyncSession], settings_version: int | None
-) -> tuple[RuntimeSettings, dict[str, str], dict[str, str]]:
+) -> tuple[RuntimeSettings, dict[str, str], dict[str, str], dict[str, str]]:
     async with session_factory() as session:
         runtime = await load_runtime_version(session, settings_version)
+        integration_keys = await load_integration_keys(session)
         rows = (
             await session.execute(
                 select(
@@ -162,7 +168,7 @@ async def _runtime_context(
     }
     if "rewriter" not in roles and "small" in roles:
         roles["rewriter"] = roles["small"]
-    return runtime, roles, api_keys
+    return runtime, roles, api_keys, integration_keys
 
 
 def register_with_bus(bus: PostgresRunBus) -> None:
@@ -849,6 +855,7 @@ async def execute_run(spec: RunSpec) -> None:
             with suppress(asyncio.CancelledError):
                 await heartbeat_task
         reset_usage_context(setup.usage_token)
+        reset_integration_keys(setup.integration_token)
         reset_runtime_settings(setup.runtime_token)
 
 
@@ -887,6 +894,7 @@ class _Setup:
     settings: Settings
     engine: DecisionEngine
     runtime_token: Token[RuntimeSettings | None]
+    integration_token: Token[dict[str, str] | None]
     usage_token: Token[UsageContext | None]
 
 
@@ -900,7 +908,9 @@ async def _setup_run(
     reranker: str | None = None,
 ) -> _Setup:
     settings = get_settings()
-    runtime, model_roles, api_keys = await _runtime_context(session_factory, settings_version)
+    runtime, model_roles, api_keys, integration_keys = await _runtime_context(
+        session_factory, settings_version
+    )
     if reranker:
         # R2c: the per-run choice is the runtime's reranker for this run only, so
         # Auto, Deep and Fast all read it through the one seam (`get_reranker`,
@@ -918,11 +928,16 @@ async def _setup_run(
         remaining_5h=quota_remaining_5h,
     )
     runtime_token = set_runtime_settings(runtime)
+    integration_token = set_integration_keys(integration_keys)
     usage_token = set_usage_context(usage_context)
     engine = DecisionEngine(shadow_writer=make_shadow_writer(session_factory))
     engine.configure(runtime)
     return _Setup(
-        settings=settings, engine=engine, runtime_token=runtime_token, usage_token=usage_token
+        settings=settings,
+        engine=engine,
+        runtime_token=runtime_token,
+        integration_token=integration_token,
+        usage_token=usage_token,
     )
 
 

@@ -56,6 +56,10 @@ DEFAULT_DATA: dict[str, Any] = {
     # on the full eval sets, not a deploy-time constant. Claim extraction is
     # pinned at 0 in code (graph/review.py) because it is a parsing call.
     "generation": {"temperature": None},
+    # Demo access overrides. `null` defers to the corresponding environment
+    # variable (DEMO_ENABLED, DEMO_DAILY_CAP, DEMO_ALLOW_DEEP), preserving the
+    # safe default-off kill switch while allowing live toggles from Admin.
+    "demo": {"enabled": None, "daily_cap": None, "allow_deep": None},
 }
 
 

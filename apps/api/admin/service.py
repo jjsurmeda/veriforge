@@ -16,6 +16,7 @@ from auth import invites
 from db.models import (
     AuditLog,
     Feedback,
+    IntegrationCredential,
     Invite,
     LlmProvider,
     Message,
@@ -32,12 +33,21 @@ from errors import AppError
 from ingest.ocr import OCR_ENGINES
 from netguard import BlockedAddress, assert_public_url
 from providers.credentials import decrypt_provider_key, encrypt_provider_key
+from providers.integrations import (
+    INTEGRATION_SPEC_BY_SERVICE,
+    INTEGRATION_SPECS,
+    CredentialSource,
+    env_integration_key,
+)
 from runtime import RuntimeSettings
 from schemas.admin import (
+    AdminAuditListOut,
     AdminFeedbackItemOut,
     AdminFeedbackListOut,
     AdminFeedbackSummaryOut,
     AdminModelOut,
+    AdminSettingsVersionListOut,
+    AdminUserListOut,
     AuditOut,
     DecisionBreakerOut,
     DecisionCountOut,
@@ -45,6 +55,8 @@ from schemas.admin import (
     DecisionShadowOut,
     DecisionStatsOut,
     DecisionTargetsOut,
+    IntegrationCredentialOut,
+    IntegrationCredentialPut,
     InviteCreate,
     InviteOut,
     ModelCreate,
@@ -76,6 +88,7 @@ _ALLOWED_SETTINGS = {
     "source_priority",
     "thresholds",
     "generation",
+    "demo",
 }
 
 
@@ -183,6 +196,22 @@ def _validate_settings(data: dict[str, Any]) -> None:
         raise AppError("invalid_settings", "Invalid web search provider", status_code=422)
     if data.get("source_priority") not in {"documents_first", "web_first"}:
         raise AppError("invalid_settings", "Invalid source priority", status_code=422)
+    demo = data.get("demo", {})
+    if not isinstance(demo, dict):
+        raise AppError("invalid_settings", "Demo settings must be an object", status_code=422)
+    for flag in ("enabled", "allow_deep"):
+        val = demo.get(flag)
+        if val is not None and not isinstance(val, bool):
+            raise AppError(
+                "invalid_settings", f"demo.{flag} must be a boolean or null", status_code=422
+            )
+    daily_cap = demo.get("daily_cap")
+    if daily_cap is not None and (
+        not isinstance(daily_cap, int) or isinstance(daily_cap, bool) or daily_cap < 1
+    ):
+        raise AppError(
+            "invalid_settings", "demo.daily_cap must be a positive integer or null", status_code=422
+        )
 
 
 def _not_found(entity: str) -> AppError:
@@ -262,9 +291,26 @@ async def get_settings_row(session: AsyncSession, *, lock: bool = True) -> Setti
     return row
 
 
-async def list_settings(session: AsyncSession) -> list[SettingsOut]:
-    rows = (await session.execute(select(Setting).order_by(Setting.version.desc()))).scalars().all()
-    return [settings_out(row) for row in rows]
+async def list_settings(
+    session: AsyncSession, *, page: int = 1, page_size: int = 10
+) -> AdminSettingsVersionListOut:
+    total = int((await session.execute(select(func.count()).select_from(Setting))).scalar_one())
+    offset = (page - 1) * page_size
+    rows = (
+        (
+            await session.execute(
+                select(Setting).order_by(Setting.version.desc()).offset(offset).limit(page_size)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return AdminSettingsVersionListOut(
+        items=[settings_out(row) for row in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 async def update_settings(
@@ -615,15 +661,42 @@ async def update_plan(
     )
 
 
-async def list_users(session: AsyncSession) -> list[UserOut]:
-    rows = (
-        await session.execute(
-            select(User, UserQuotaOverride)
-            .join(UserQuotaOverride, UserQuotaOverride.user_id == User.id, isouter=True)
-            .order_by(User.created_at.desc())
-        )
-    ).all()
-    return [_user_out(user, override) for user, override in rows]
+async def list_users(
+    session: AsyncSession,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    role: str | None = None,
+    q: str | None = None,
+) -> AdminUserListOut:
+    filters = []
+    if role:
+        filters.append(User.role == role)
+    if q and q.strip():
+        filters.append(User.email.ilike(f"%{q.strip()}%"))
+
+    count_stmt = select(func.count()).select_from(User)
+    if filters:
+        count_stmt = count_stmt.where(*filters)
+    total = int((await session.execute(count_stmt)).scalar_one())
+
+    offset = (page - 1) * page_size
+    stmt = (
+        select(User, UserQuotaOverride)
+        .join(UserQuotaOverride, UserQuotaOverride.user_id == User.id, isouter=True)
+        .order_by(User.created_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    if filters:
+        stmt = stmt.where(*filters)
+    rows = (await session.execute(stmt)).all()
+    return AdminUserListOut(
+        items=[_user_out(user, override) for user, override in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 def _user_out(user: User, override: UserQuotaOverride | None) -> UserOut:
@@ -672,24 +745,40 @@ async def update_user(
     return _user_out(user, override)
 
 
-async def list_audit(session: AsyncSession, *, limit: int = 100) -> list[AuditOut]:
+async def list_audit(
+    session: AsyncSession, *, page: int = 1, page_size: int = 25
+) -> AdminAuditListOut:
+    total = int((await session.execute(select(func.count()).select_from(AuditLog))).scalar_one())
+    offset = (page - 1) * page_size
     rows = (
-        (await session.execute(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)))
+        (
+            await session.execute(
+                select(AuditLog)
+                .order_by(AuditLog.created_at.desc())
+                .offset(offset)
+                .limit(page_size)
+            )
+        )
         .scalars()
         .all()
     )
-    return [
-        AuditOut(
-            id=row.id,
-            actor_id=row.actor_id,
-            action=row.action,
-            target=row.target,
-            before=row.before,
-            after=row.after,
-            created_at=row.created_at,
-        )
-        for row in rows
-    ]
+    return AdminAuditListOut(
+        items=[
+            AuditOut(
+                id=row.id,
+                actor_id=row.actor_id,
+                action=row.action,
+                target=row.target,
+                before=row.before,
+                after=row.after,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 def _shadow_answer(answer: dict[str, object]) -> dict[str, object]:
@@ -972,7 +1061,8 @@ async def list_feedback(
     *,
     rating: str | None = None,
     include_demo: bool = False,
-    limit: int = 50,
+    page: int = 1,
+    page_size: int = 20,
 ) -> AdminFeedbackListOut:
     # Summary covers the full include_demo-filtered population so switching
     # the table filter between All / Dislikes / Likes keeps the rates stable.
@@ -995,6 +1085,7 @@ async def list_feedback(
                 by_reason[row_reason] = by_reason.get(row_reason, 0) + 1
     total = up_count + down_count
     up_rate = (up_count / total) if total > 0 else None
+    filtered_total = up_count if rating == "up" else (down_count if rating == "down" else total)
 
     prev_user_msg = aliased(Message)
     question_subq = (
@@ -1019,7 +1110,8 @@ async def list_feedback(
         items_stmt = items_stmt.where(User.role != "demo")
     if rating is not None:
         items_stmt = items_stmt.where(Feedback.rating == rating)
-    items_stmt = items_stmt.order_by(Feedback.updated_at.desc()).limit(limit)
+    offset = (page - 1) * page_size
+    items_stmt = items_stmt.order_by(Feedback.updated_at.desc()).offset(offset).limit(page_size)
 
     rows = (await session.execute(items_stmt)).all()
     items: list[AdminFeedbackItemOut] = []
@@ -1060,4 +1152,102 @@ async def list_feedback(
             by_reason=by_reason,
         ),
         items=items,
+        total=filtered_total,
+        page=page,
+        page_size=page_size,
     )
+
+
+def _integration_out(
+    service_name: str, row: IntegrationCredential | None
+) -> IntegrationCredentialOut:
+    spec = INTEGRATION_SPEC_BY_SERVICE[service_name]
+    has_db = row is not None
+    has_env = bool(env_integration_key(service_name))
+    source: CredentialSource = "db" if has_db else ("env" if has_env else "none")
+    return IntegrationCredentialOut(
+        service=spec.service,
+        label=spec.label,
+        category=spec.category,
+        description=spec.description,
+        env_var=spec.env_var,
+        configured=has_db or has_env,
+        source=source,
+        updated_at=row.updated_at if row is not None else None,
+    )
+
+
+async def list_integrations(session: AsyncSession) -> list[IntegrationCredentialOut]:
+    rows = (await session.execute(select(IntegrationCredential))).scalars().all()
+    by_service = {row.service: row for row in rows}
+    return [
+        _integration_out(spec.service, by_service.get(spec.service)) for spec in INTEGRATION_SPECS
+    ]
+
+
+async def upsert_integration(
+    session: AsyncSession,
+    *,
+    actor_id: UUID,
+    service_name: str,
+    body: IntegrationCredentialPut,
+) -> IntegrationCredentialOut:
+    if service_name not in INTEGRATION_SPEC_BY_SERVICE:
+        raise AppError(
+            "unknown_integration", f"Unknown integration: {service_name}", status_code=404
+        )
+    key = body.api_key.strip()
+    if not key:
+        raise AppError("invalid_integration_key", "API key cannot be blank", status_code=422)
+    encrypted = encrypt_provider_key(key)
+    row = await session.get(IntegrationCredential, service_name)
+    before_source = _integration_out(service_name, row).source
+    if row is None:
+        row = IntegrationCredential(
+            service=service_name,
+            api_key_enc=encrypted,
+            updated_by=actor_id,
+        )
+        session.add(row)
+    else:
+        row.api_key_enc = encrypted
+        row.updated_by = actor_id
+        row.updated_at = datetime.now(UTC)
+    await session.flush()
+    out = _integration_out(service_name, row)
+    _audit(
+        session,
+        actor_id=actor_id,
+        action="integration.upsert",
+        target=f"integration:{service_name}",
+        before={"source": before_source},
+        after={"source": out.source, "configured": out.configured},
+    )
+    return out
+
+
+async def delete_integration(
+    session: AsyncSession,
+    *,
+    actor_id: UUID,
+    service_name: str,
+) -> IntegrationCredentialOut:
+    if service_name not in INTEGRATION_SPEC_BY_SERVICE:
+        raise AppError(
+            "unknown_integration", f"Unknown integration: {service_name}", status_code=404
+        )
+    row = await session.get(IntegrationCredential, service_name)
+    before_source = _integration_out(service_name, row).source
+    if row is not None:
+        await session.delete(row)
+        await session.flush()
+    out = _integration_out(service_name, None)
+    _audit(
+        session,
+        actor_id=actor_id,
+        action="integration.delete",
+        target=f"integration:{service_name}",
+        before={"source": before_source},
+        after={"source": out.source, "configured": out.configured},
+    )
+    return out

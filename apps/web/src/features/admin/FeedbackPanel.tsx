@@ -5,6 +5,9 @@ import { ChevronDown, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { feedbackAdminFeedbackGet } from '../../generated/sdk.gen'
 import type { AdminFeedbackItemOut } from '../../generated/types.gen'
 import { unwrap } from '../../lib/api'
+import { PaginationBar } from './PaginationBar'
+
+const FEEDBACK_PAGE_SIZE = 20
 
 const REASON_LABELS: Record<string, string> = {
   inaccurate: 'Unsupported / inaccurate',
@@ -19,17 +22,19 @@ type RatingFilter = 'all' | 'down' | 'up'
 export function FeedbackPanel() {
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>('all')
   const [includeDemo, setIncludeDemo] = useState(false)
+  const [page, setPage] = useState(1)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   const feedback = useQuery({
-    queryKey: ['admin', 'feedback', ratingFilter, includeDemo],
+    queryKey: ['admin', 'feedback', ratingFilter, includeDemo, page],
     queryFn: async () =>
       unwrap(
         await feedbackAdminFeedbackGet({
           query: {
             rating: ratingFilter === 'all' ? undefined : ratingFilter,
             include_demo: includeDemo,
-            limit: 50,
+            page,
+            page_size: FEEDBACK_PAGE_SIZE,
           },
         }),
       ),
@@ -54,7 +59,7 @@ export function FeedbackPanel() {
     )
   }
 
-  const { summary, items } = feedback.data
+  const { summary, items, total } = feedback.data
   const upPct = summary.up_rate !== null ? `${Math.round(summary.up_rate * 100)}%` : '—'
   const reasonEntries = Object.entries(summary.by_reason).sort((a, b) => b[1] - a[1])
 
@@ -105,7 +110,10 @@ export function FeedbackPanel() {
               key={value}
               type="button"
               aria-pressed={ratingFilter === value}
-              onClick={() => setRatingFilter(value)}
+              onClick={() => {
+                setRatingFilter(value)
+                setPage(1)
+              }}
               className={`pressable rounded-lg border px-2.5 py-1 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus-ring ${
                 ratingFilter === value
                   ? 'border-accent-border bg-accent-soft font-medium text-accent'
@@ -120,7 +128,10 @@ export function FeedbackPanel() {
           <input
             type="checkbox"
             checked={includeDemo}
-            onChange={(event) => setIncludeDemo(event.currentTarget.checked)}
+            onChange={(event) => {
+              setIncludeDemo(event.currentTarget.checked)
+              setPage(1)
+            }}
             className="rounded border-border"
           />
           Include demo accounts
@@ -223,6 +234,16 @@ export function FeedbackPanel() {
           })}
         </div>
       )}
+      <PaginationBar
+        page={page}
+        pageSize={FEEDBACK_PAGE_SIZE}
+        total={total}
+        onPageChange={(nextPage) => {
+          setPage(nextPage)
+          setExpandedId(null)
+        }}
+        label="feedback entries"
+      />
     </div>
   )
 }

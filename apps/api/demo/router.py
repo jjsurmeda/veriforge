@@ -36,7 +36,7 @@ from auth.tokens import create_access_token, issue_refresh_token
 from db.models import Plan, User
 from db.session import SessionDep
 from demo import service
-from demo.settings import DemoSettings, demo_settings
+from demo.settings import DemoSettings, resolve_demo_settings
 from errors import AppError
 from schemas.auth import TokenResponse, UserPublic
 
@@ -122,7 +122,7 @@ async def start_demo(
     session: SessionDep,
     request: Request,
 ) -> TokenResponse:
-    settings = demo_settings()
+    settings = await resolve_demo_settings(session)
     # First, before the limiter and before anything touches a database. A
     # disabled demo must cost a visitor nothing: if the switch were checked
     # after `limiter.check`, five 404s would spend a real visitor's whole
@@ -158,7 +158,7 @@ async def start_demo(
 
 
 @router.get("/demo/limits")
-async def demo_limits(user: CurrentUser) -> dict[str, object]:
+async def demo_limits(user: CurrentUser, session: SessionDep) -> dict[str, object]:
     """What a demo account may do, for the composer.
 
     Read by any authenticated user, not just the demo role, so the composer can
@@ -167,7 +167,7 @@ async def demo_limits(user: CurrentUser) -> dict[str, object]:
     absent. The values are the same settings the route enforces, read from the
     same place, so the UI cannot drift from the server.
     """
-    settings = demo_settings()
+    settings = await resolve_demo_settings(session)
     demo = user.role == "demo"
     return {
         "role": user.role,

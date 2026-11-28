@@ -56,6 +56,9 @@ describe('FeedbackPanel', () => {
             updated_at: '2026-11-29T00:01:00Z',
           },
         ],
+        total: 1,
+        page: 1,
+        page_size: 20,
       },
     })
 

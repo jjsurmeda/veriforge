@@ -9,10 +9,14 @@ from admin import service
 from auth.deps import AdminOrDemoUser, AdminUser, CurrentUser
 from db.session import SessionDep
 from schemas.admin import (
+    AdminAuditListOut,
     AdminFeedbackListOut,
     AdminModelOut,
-    AuditOut,
+    AdminSettingsVersionListOut,
+    AdminUserListOut,
     DecisionStatsOut,
+    IntegrationCredentialOut,
+    IntegrationCredentialPut,
     InviteCreate,
     InviteOut,
     ModelCreate,
@@ -143,12 +147,16 @@ async def update_plan(
     return await service.update_plan(session, actor_id=user.id, plan_id=plan_id, body=body)
 
 
-@router.get("/users", response_model=list[UserOut])
+@router.get("/users", response_model=AdminUserListOut)
 async def users(
     _: AdminUser,
     session: SessionDep,
-) -> list[UserOut]:
-    return await service.list_users(session)
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    role: Annotated[str | None, Query(pattern="^(user|admin|demo)$")] = None,
+    q: Annotated[str | None, Query(max_length=128)] = None,
+) -> AdminUserListOut:
+    return await service.list_users(session, page=page, page_size=page_size, role=role, q=q)
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -179,12 +187,45 @@ async def update_settings(
     return await service.update_settings(session, actor_id=user.id, patch=data)
 
 
-@router.get("/settings/versions", response_model=list[SettingsOut])
+@router.get("/settings/versions", response_model=AdminSettingsVersionListOut)
 async def settings_versions(
     _: AdminUser,
     session: SessionDep,
-) -> list[SettingsOut]:
-    return await service.list_settings(session)
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> AdminSettingsVersionListOut:
+    return await service.list_settings(session, page=page, page_size=page_size)
+
+
+@router.get("/integrations", response_model=list[IntegrationCredentialOut])
+async def integrations(
+    _: AdminUser,
+    session: SessionDep,
+) -> list[IntegrationCredentialOut]:
+    return await service.list_integrations(session)
+
+
+@router.put("/integrations/{service_name}", response_model=IntegrationCredentialOut)
+async def upsert_integration(
+    service_name: str,
+    body: IntegrationCredentialPut,
+    user: AdminUser,
+    session: SessionDep,
+) -> IntegrationCredentialOut:
+    return await service.upsert_integration(
+        session, actor_id=user.id, service_name=service_name, body=body
+    )
+
+
+@router.delete("/integrations/{service_name}", response_model=IntegrationCredentialOut)
+async def delete_integration(
+    service_name: str,
+    user: AdminUser,
+    session: SessionDep,
+) -> IntegrationCredentialOut:
+    return await service.delete_integration(
+        session, actor_id=user.id, service_name=service_name
+    )
 
 
 @router.post("/settings/{version}/activate", response_model=SettingsOut)
@@ -219,13 +260,14 @@ async def public_decision_stats(
     return await service.decision_stats(session, hours=hours, include_disagreements=False)
 
 
-@router.get("/audit", response_model=list[AuditOut])
+@router.get("/audit", response_model=AdminAuditListOut)
 async def audit(
     _: AdminUser,
     session: SessionDep,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
-) -> list[AuditOut]:
-    return await service.list_audit(session, limit=limit)
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 25,
+) -> AdminAuditListOut:
+    return await service.list_audit(session, page=page, page_size=page_size)
 
 
 @router.get("/feedback", response_model=AdminFeedbackListOut)
@@ -234,10 +276,11 @@ async def feedback(
     session: SessionDep,
     rating: Annotated[str | None, Query(pattern="^(up|down)$")] = None,
     include_demo: Annotated[bool, Query()] = False,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> AdminFeedbackListOut:
     return await service.list_feedback(
-        session, rating=rating, include_demo=include_demo, limit=limit
+        session, rating=rating, include_demo=include_demo, page=page, page_size=page_size
     )
 
 

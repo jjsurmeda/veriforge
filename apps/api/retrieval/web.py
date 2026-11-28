@@ -125,13 +125,15 @@ class BraveSearch:
 
 
 def _providers() -> list[WebSearchProvider]:
+    from providers.integrations import get_integration_key
+
     settings = get_settings()
     provider_name = str(runtime_value("web_search_provider", "tavily"))
     keys = runtime_value("web_search_keys", {})
     if not isinstance(keys, dict):
         keys = {}
-    tavily_key = str(keys.get("tavily") or settings.tavily_api_key)
-    brave_key = str(keys.get("brave") or settings.brave_api_key)
+    tavily_key = str(get_integration_key("tavily", settings) or keys.get("tavily") or "")
+    brave_key = str(get_integration_key("brave", settings) or keys.get("brave") or "")
     providers: list[WebSearchProvider] = []
     if provider_name == "brave" and brave_key:
         return [BraveSearch(brave_key)]

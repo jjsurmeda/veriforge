@@ -44,6 +44,9 @@ services:
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+      DEMO_DAILY_CAP: ${DEMO_DAILY_CAP:-50}
+      DEMO_ALLOW_DEEP: ${DEMO_ALLOW_DEEP:-false}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:

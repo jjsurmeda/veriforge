@@ -234,6 +234,25 @@ class LlmProvider(Base):
     )
 
 
+class IntegrationCredential(Base):
+    """Encrypted API keys for non-LLM service integrations (Cohere, Tavily, Brave, NVIDIA).
+
+    Stored Fernet-encrypted with `PROVIDER_ENCRYPTION_KEY`; runtime lookup checks
+    this table first and falls back to the corresponding environment variable.
+    """
+
+    __tablename__ = "integration_credentials"
+
+    service: Mapped[str] = mapped_column(String(32), primary_key=True)
+    api_key_enc: Mapped[str] = mapped_column(String(512), nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 class Model(Base):
     __tablename__ = "models"
     __table_args__ = (UniqueConstraint("provider_id", "model_id"),)

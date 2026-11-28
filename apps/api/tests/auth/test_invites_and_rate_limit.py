@@ -787,7 +787,7 @@ class TestAdminInvites:
         await admin_client.post(f"/admin/invites/{invite_id}/revoke")
 
         audit = await admin_client.get("/admin/audit")
-        actions = [row["action"] for row in audit.json()]
+        actions = [row["action"] for row in audit.json()["items"]]
         assert "invite.create" in actions
         assert "invite.revoke" in actions
 

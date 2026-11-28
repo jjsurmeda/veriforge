@@ -14,8 +14,14 @@ mode's code, which is where the next person will look when the beta is over
 and this is deleted.
 """
 
+from __future__ import annotations
+
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def _int_env(name: str, default: int) -> int:
@@ -130,4 +136,32 @@ def demo_settings() -> DemoSettings:
         plan_name=os.environ.get("DEMO_PLAN_NAME", "demo"),
         ttl_hours=_hours_env("DEMO_TTL_HOURS", 24.0),
         allow_deep=os.environ.get("DEMO_ALLOW_DEEP", "false").lower() in ("1", "true", "yes"),
+    )
+
+
+async def resolve_demo_settings(session: AsyncSession) -> DemoSettings:
+    """Resolve DemoSettings with active DB settings overriding env defaults.
+
+    Any field left `None` in `settings.data["demo"]` defers to `demo_settings()`
+    (environment variables, where `DEMO_ENABLED` defaults to False).
+    """
+    from runtime import load_active_runtime
+
+    env_cfg = demo_settings()
+    runtime = await load_active_runtime(session)
+    demo_data = runtime.get("demo", {})
+    if not isinstance(demo_data, dict):
+        return env_cfg
+    enabled = demo_data.get("enabled")
+    daily_cap = demo_data.get("daily_cap")
+    allow_deep = demo_data.get("allow_deep")
+    return replace(
+        env_cfg,
+        enabled=enabled if isinstance(enabled, bool) else env_cfg.enabled,
+        daily_cap=(
+            daily_cap
+            if isinstance(daily_cap, int) and not isinstance(daily_cap, bool) and daily_cap >= 1
+            else env_cfg.daily_cap
+        ),
+        allow_deep=allow_deep if isinstance(allow_deep, bool) else env_cfg.allow_deep,
     )

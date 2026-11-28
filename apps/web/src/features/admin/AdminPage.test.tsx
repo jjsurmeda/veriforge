@@ -11,20 +11,50 @@ const rerankerList = [
   { id: 'cohere', label: 'Cohere', kind: 'api', calibrated: false, cost_per_1k_queries_usd: 2, cost_note: '', is_default: false, key_present: true },
 ]
 const emptyOk = async () => ({ data: [] })
-const emptySettings = async () => ({ data: { data: {}, version: 1 } })
+const emptyPaged = async () => ({ data: { items: [], total: 0, page: 1, page_size: 20 } })
+const emptySettings = async () => ({ data: { data: {}, version: 1, active: true, created_at: '2026-11-29T00:00:00Z' } })
+const integrationsList = [
+  {
+    service: 'cohere',
+    label: 'Cohere',
+    category: 'rerank',
+    description: 'Cohere Rerank API',
+    env_var: 'COHERE_API_KEY',
+    configured: false,
+    source: 'none',
+    updated_at: null,
+  },
+  {
+    service: 'tavily',
+    label: 'Tavily',
+    category: 'web_search',
+    description: 'Tavily web search',
+    env_var: 'TAVILY_API_KEY',
+    configured: true,
+    source: 'env',
+    updated_at: null,
+  },
+]
+const upsertIntegration = vi.fn(async () => ({
+  data: { ...integrationsList[0], configured: true, source: 'db' },
+}))
 
 vi.mock('../../generated/sdk.gen', () => ({
   meMeGet: vi.fn(async () => ({ data: me })),
   activeSettingsAdminSettingsGet: vi.fn(emptySettings),
   updateSettingsAdminSettingsPatch: patchSettings,
   providersAdminProvidersGet: providersGet,
+  updateProviderAdminProvidersProviderIdPatch: vi.fn(async () => ({ data: {} })),
   modelsAdminModelsGet: vi.fn(emptyOk),
   listRerankersRerankersGet: vi.fn(async () => ({ data: rerankerList })),
   rolesAdminRolesGet: vi.fn(emptyOk),
-  settingsVersionsAdminSettingsVersionsGet: vi.fn(emptyOk),
+  settingsVersionsAdminSettingsVersionsGet: vi.fn(emptyPaged),
   plansAdminPlansGet: vi.fn(emptyOk),
-  usersAdminUsersGet: vi.fn(emptyOk),
-  auditAdminAuditGet: vi.fn(emptyOk),
+  usersAdminUsersGet: vi.fn(emptyPaged),
+  auditAdminAuditGet: vi.fn(emptyPaged),
+  integrationsAdminIntegrationsGet: vi.fn(async () => ({ data: integrationsList })),
+  upsertIntegrationAdminIntegrationsServiceNamePut: upsertIntegration,
+  deleteIntegrationAdminIntegrationsServiceNameDelete: vi.fn(async () => ({ data: integrationsList[0] })),
   listDocumentsLibraryDocumentsGet: vi.fn(emptyOk),
 }))
 
@@ -146,5 +176,46 @@ describe('reranker picker and benchmarks', () => {
     me.role = 'user'
     renderPage()
     expect((await screen.findByRole('link', { name: 'Back to chats' })).getAttribute('href')).toBe('/')
+  })
+})
+
+describe('admin layout, demo toggle, and service API keys', () => {
+  it('places Decision layer and Benchmarks after Users in the nav', async () => {
+    me.role = 'admin'
+    renderPage()
+    const nav = await screen.findByRole('navigation', { name: 'Admin sections' })
+    const labels = Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim())
+    const usersIdx = labels.indexOf('Users')
+    const decisionsIdx = labels.indexOf('Decision layer')
+    const benchmarksIdx = labels.indexOf('Benchmarks')
+    expect(usersIdx).toBeGreaterThan(-1)
+    expect(decisionsIdx).toBe(usersIdx + 1)
+    expect(benchmarksIdx).toBe(usersIdx + 2)
+  })
+
+  it('saves demo.enabled toggle and service API keys from Settings', async () => {
+    me.role = 'admin'
+    patchSettings.mockClear()
+    upsertIntegration.mockClear()
+    renderPage()
+
+    const demoSelect = await screen.findByLabelText('Demo mode')
+    fireEvent.change(demoSelect, { target: { value: 'on' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create version' }))
+
+    await waitFor(() => expect(patchSettings).toHaveBeenCalled())
+    const body = patchSettings.mock.calls[0]![0].body as unknown as {
+      demo: { enabled: boolean | null }
+    }
+    expect(body.demo.enabled).toBe(true)
+
+    const setButtons = await screen.findAllByRole('button', { name: 'Set key' })
+    fireEvent.click(setButtons[0]!)
+    fireEvent.change(screen.getByLabelText('Cohere API key'), {
+      target: { value: 'cohere-test-key' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save key' }))
+
+    await waitFor(() => expect(upsertIntegration).toHaveBeenCalled())
   })
 })

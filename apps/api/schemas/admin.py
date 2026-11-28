@@ -110,11 +110,40 @@ class UserOut(BaseModel):
     credits_month: int | None
 
 
+class AdminUserListOut(BaseModel):
+    items: list[UserOut]
+    total: int
+    page: int
+    page_size: int
+
+
 class SettingsOut(BaseModel):
     version: int
     data: dict[str, Any]
     active: bool
     created_at: datetime
+
+
+class AdminSettingsVersionListOut(BaseModel):
+    items: list[SettingsOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class IntegrationCredentialPut(BaseModel):
+    api_key: str = Field(min_length=1, max_length=4096)
+
+
+class IntegrationCredentialOut(BaseModel):
+    service: str
+    label: str
+    category: Literal["rerank", "web_search"]
+    description: str
+    env_var: str
+    configured: bool
+    source: Literal["db", "env", "none"]
+    updated_at: datetime | None
 
 
 class AuditOut(BaseModel):
@@ -125,6 +154,13 @@ class AuditOut(BaseModel):
     before: dict[str, Any] | None
     after: dict[str, Any] | None
     created_at: datetime
+
+
+class AdminAuditListOut(BaseModel):
+    items: list[AuditOut]
+    total: int
+    page: int
+    page_size: int
 
 
 class DecisionCountOut(BaseModel):
@@ -232,3 +268,6 @@ class AdminFeedbackSummaryOut(BaseModel):
 class AdminFeedbackListOut(BaseModel):
     summary: AdminFeedbackSummaryOut
     items: list[AdminFeedbackItemOut]
+    total: int
+    page: int
+    page_size: int

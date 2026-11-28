@@ -461,8 +461,10 @@ async def test_settings_recover_inactive_seed_and_allocate_unique_versions(
 
     versions = await client.get("/admin/settings/versions", headers=headers)
     assert versions.status_code == 200
-    assert sorted(row["version"] for row in versions.json()) == [1, 2, 3]
-    assert sum(row["active"] for row in versions.json()) == 1
+    payload = versions.json()
+    assert payload["total"] == 3
+    assert sorted(row["version"] for row in payload["items"]) == [1, 2, 3]
+    assert sum(row["active"] for row in payload["items"]) == 1
 
 
 async def test_the_generator_temperature_is_admin_tunable(
@@ -552,6 +554,8 @@ async def test_admin_crud_smoke_covers_catalogue_roles_plans_and_users(
     assert {row["role"] for row in roles.json()} >= {"generator", "rewriter"}
     assert len(plans.json()) == 2
     assert users.status_code == 200
+    assert users.json()["total"] >= 1
+    assert len(users.json()["items"]) >= 1
 
     model_id = models.json()[0]["id"]
     disabled = await client.patch(
@@ -600,3 +604,91 @@ async def test_settings_version_rollback_and_audit(client: AsyncClient, db: Asyn
     audit = (await db.execute(select(AuditLog).order_by(AuditLog.created_at))).scalars().all()
     assert any(row.action == "settings.update" for row in audit)
     assert any(row.action == "settings.activate" for row in audit)
+
+
+async def test_integration_credentials_encrypt_resolve_and_fallback(
+    client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PROVIDER_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.delenv("COHERE_API_KEY", raising=False)
+    get_settings.cache_clear()
+    headers = await _admin_headers(client, db)
+
+    initial = await client.get("/admin/integrations", headers=headers)
+    assert initial.status_code == 200
+    by_svc = {row["service"]: row for row in initial.json()}
+    assert set(by_svc) == {"cohere", "nvidia", "tavily", "brave"}
+    assert by_svc["cohere"]["source"] == "none"
+    assert by_svc["cohere"]["configured"] is False
+
+    saved = await client.put(
+        "/admin/integrations/cohere",
+        headers=headers,
+        json={"api_key": "cohere-db-secret"},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["source"] == "db"
+    assert saved.json()["configured"] is True
+    assert "api_key" not in saved.json()
+
+    # /rerankers reflects the DB-stored Cohere key without env var set.
+    rerankers = await client.get("/rerankers", headers=headers)
+    assert rerankers.status_code == 200
+    cohere_entry = next(row for row in rerankers.json() if row["id"] == "cohere")
+    assert cohere_entry["key_present"] is True
+
+    # Clearing DB override reverts to env / none.
+    deleted = await client.delete("/admin/integrations/cohere", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["source"] == "none"
+    assert deleted.json()["configured"] is False
+
+    unknown = await client.put(
+        "/admin/integrations/unknown-svc",
+        headers=headers,
+        json={"api_key": "x"},
+    )
+    assert unknown.status_code == 404
+    get_settings.cache_clear()
+
+
+async def test_admin_settings_demo_toggle_and_pagination(
+    client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEMO_ENABLED", "false")
+    headers = await _admin_headers(client, db)
+
+    # Create extra users for pagination and filtering.
+    await signup(client, "alice-page@test.dev")
+    await signup(client, "bob-page@test.dev")
+
+    page1 = await client.get("/admin/users?page=1&page_size=2", headers=headers)
+    assert page1.status_code == 200
+    assert page1.json()["total"] >= 3
+    assert len(page1.json()["items"]) == 2
+
+    filtered = await client.get("/admin/users?q=alice-page", headers=headers)
+    assert filtered.status_code == 200
+    assert filtered.json()["total"] == 1
+    assert filtered.json()["items"][0]["email"] == "alice-page@test.dev"
+
+    # Demo toggle via DB settings overrides env DEMO_ENABLED=false.
+    enabled = await client.patch(
+        "/admin/settings", headers=headers, json={"demo": {"enabled": True}}
+    )
+    assert enabled.status_code == 200
+    assert enabled.json()["data"]["demo"]["enabled"] is True
+
+    disabled = await client.patch(
+        "/admin/settings", headers=headers, json={"demo": {"enabled": False}}
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["data"]["demo"]["enabled"] is False
+    # Disabled demo answers 404 even if env is later set to true.
+    monkeypatch.setenv("DEMO_ENABLED", "true")
+    assert (await client.post("/auth/demo")).status_code == 404
+
+    versions_p1 = await client.get("/admin/settings/versions?page=1&page_size=2", headers=headers)
+    assert versions_p1.status_code == 200
+    assert versions_p1.json()["total"] >= 3
+    assert len(versions_p1.json()["items"]) == 2

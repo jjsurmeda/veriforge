@@ -329,6 +329,18 @@ def _build_jev(_: Settings, engine: DecisionEngine | None, run_id: str) -> Reran
     return JevRerank(engine, run_id) if engine is not None else None
 
 
+def _cohere_key(settings: Settings) -> str:
+    from providers.integrations import get_integration_key
+
+    return get_integration_key("cohere", settings)
+
+
+def _nvidia_key(settings: Settings) -> str:
+    from providers.integrations import get_integration_key
+
+    return get_integration_key("nvidia", settings)
+
+
 # ponytail: one dict, no plugin discovery; a new reranker is one entry here plus
 # its gate values in decisions/thresholds.py once calibrated.
 RERANKERS: dict[str, RerankerInfo] = {
@@ -349,8 +361,8 @@ RERANKERS: dict[str, RerankerInfo] = {
             "traditional",
             2.0,
             "Cohere list price, per 1,000 searches",
-            lambda s: bool(s.cohere_api_key),
-            lambda s, e, r: CohereRerank(s.cohere_api_key, s.cohere_rerank_model),
+            lambda s: bool(_cohere_key(s)),
+            lambda s, e, r: CohereRerank(_cohere_key(s), s.cohere_rerank_model),
         ),
         RerankerInfo(
             "nvidia",
@@ -358,8 +370,8 @@ RERANKERS: dict[str, RerankerInfo] = {
             "traditional",
             0.0,
             "hosted evaluation endpoint, free; self-hosting cost not included",
-            lambda s: bool(s.nvidia_api_key),
-            lambda s, e, r: NvidiaRerank(s.nvidia_api_key, s.nvidia_rerank_model),
+            lambda s: bool(_nvidia_key(s)),
+            lambda s, e, r: NvidiaRerank(_nvidia_key(s), s.nvidia_rerank_model),
         ),
         RerankerInfo(
             "fused",
@@ -403,10 +415,12 @@ def get_reranker(engine: DecisionEngine | None = None, run_id: str = "") -> Rera
     # ask Jev. Fast has no evidence gate, so ordering by a provider reranker is
     # safe there; fall through rather than dropping to fused order.
     logger.warning("retrieval.reranker=jev but no engine; using provider reranker")
-    if settings.cohere_api_key:
-        return CohereRerank(settings.cohere_api_key, settings.cohere_rerank_model)
-    if settings.nvidia_api_key:
-        return NvidiaRerank(settings.nvidia_api_key, settings.nvidia_rerank_model)
+    cohere_key = _cohere_key(settings)
+    if cohere_key:
+        return CohereRerank(cohere_key, settings.cohere_rerank_model)
+    nvidia_key = _nvidia_key(settings)
+    if nvidia_key:
+        return NvidiaRerank(nvidia_key, settings.nvidia_rerank_model)
     return FusedOrderRerank()
 
 

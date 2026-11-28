@@ -37,13 +37,18 @@ from db.models import (
 )
 from db.session import SessionDep
 from decisions.thresholds import reranker_calibrated
-from demo.settings import demo_settings
+from demo.settings import resolve_demo_settings
 from errors import AppError
 from graph import runner
 from graph.chat_title import DEFAULT_CHAT_TITLE, collapse_instant_title
 from ingest.containers import get_chat_collection, get_or_create_chat_collection
 from ingest.repository import list_container_documents
 from ingest.upload import accept_upload, deny_read_only, document_out, read_upload
+from providers.integrations import (
+    load_integration_keys,
+    reset_integration_keys,
+    set_integration_keys,
+)
 from quota.service import gate_and_reserve
 from retrieval.rerank import RERANKERS, check_reranker
 from runtime import load_active_runtime
@@ -526,19 +531,23 @@ async def upload_chat_document(
 async def list_rerankers(_: CurrentUser, session: SessionDep) -> list[RerankerOut]:
     settings = get_settings()
     default = str((await load_active_runtime(session)).get("retrieval.reranker", "jev"))
-    return [
-        RerankerOut(
-            id=info.id,
-            label=info.label,
-            kind=info.kind,
-            key_present=info.key_present(settings),
-            calibrated=reranker_calibrated(info.id),
-            cost_per_1k_queries_usd=info.cost_per_1k_queries_usd,
-            cost_note=info.cost_note,
-            is_default=info.id == default,
-        )
-        for info in RERANKERS.values()
-    ]
+    token = set_integration_keys(await load_integration_keys(session))
+    try:
+        return [
+            RerankerOut(
+                id=info.id,
+                label=info.label,
+                kind=info.kind,
+                key_present=info.key_present(settings),
+                calibrated=reranker_calibrated(info.id),
+                cost_per_1k_queries_usd=info.cost_per_1k_queries_usd,
+                cost_note=info.cost_note,
+                is_default=info.id == default,
+            )
+            for info in RERANKERS.values()
+        ]
+    finally:
+        reset_integration_keys(token)
 
 
 @router.post("/chats/{chat_id}/runs", response_model=RunCreateResponse, status_code=201)
@@ -564,7 +573,7 @@ async def create_run(
     # asked for", so the check is on the request rather than on a client flag:
     # a demo account that asks for Deep here is refused.
     if user.role == "demo":
-        demo_cfg = demo_settings()
+        demo_cfg = await resolve_demo_settings(session)
         if body.mode == "deep" and not demo_cfg.allow_deep:
             raise DemoNotAllowed("demo_not_allowed", "Deep mode is not available on a demo account")
         if body.source == "web":
@@ -578,7 +587,11 @@ async def create_run(
     # default fails loudly at the first run instead of grading on a wrong scale.
     runtime = await load_active_runtime(session)
     reranker_id = body.reranker or str(runtime.get("retrieval.reranker", "jev"))
-    check_reranker(reranker_id)
+    integration_token = set_integration_keys(await load_integration_keys(session))
+    try:
+        check_reranker(reranker_id)
+    finally:
+        reset_integration_keys(integration_token)
     model_id = body.model_id or chat.model_id
     if model_id is None:
         model_id = await _default_model_id(session)
