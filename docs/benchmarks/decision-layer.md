@@ -218,8 +218,103 @@ It needed batch splitting 6 times (a 40-question batch it could not answer was s
 within 1.4% of the published $1.162, which supports the cost method. The 12-item
 comparison is small and is not edited into `rerankers.md`.
 
+## 6. Three decision-API candidates (`text->decisions`) vs Jev
+
+Measured 2026-10-27 (capture) and 2026-10-29 (candidate replays) at commit `f388d91` on branch `beta/decision-bench`.
+
+Baseline Jev is `typesafe/jev-1.13` (`settings.jev_model = "typesafe/jev-1.13"` in `apps/api/config.py`, resolved by OpenRouter to `typesafe/jev-1.13-20260917` on provider `TypeSafe`; `typesafe/jev-1.14` is in the OpenRouter decisions catalogue at the same $0.042/M prompt price and 262,144 context window, not yet configured).
+
+All three candidates (`microsoft/microsoft-decision-1`, `openai/gpt-6-luna-decisions`, `cloudflare/clef`) are native OpenRouter System One (`text->decisions`) models and go through `JevClient.decide`, not `FallbackEngine` or LiteLLM. In the Item 1 smoke test on one `Noul`, one `Choice` and one `Score` question, all three returned HTTP 200 and parsed cleanly through `JevClient.decide`.
+
+**Pairing design:** `scripts/decision_bench_capture.py` recorded the 373 `(state, questions)` payloads and Jev answers from the 28-item books subset (every second item in file order, generator DeepSeek V4 Pro, prompt v6, concurrency 4). `scripts/decision_bench.py replay` then replayed those exact 373 payloads to each candidate sequentially, one candidate at a time, with concurrency 4 and nothing else running on the machine. Cost is exact from OpenRouter generation records (`x-generation-id`, 100% resolved for all three candidates).
+
+### Caveats for all three candidate tables
+
+- **Thresholds were calibrated on Jev.** Lower agreement does not prove a candidate is worse (KI-85); every threshold (floor 0.455, IsUse 0.47, entity 0.50, conflict 0.60, prose_decline 0.70, secrets 0.60, injection/jailbreak/toxicity 0.85) was tuned on `typesafe/jev-1.13`.
+- **One draw per model, small n per area** (25 to 76 batches per stage; 21 usable rerank batches on `cloudflare/clef`), **no confidence intervals**.
+- **Latency and billed cost depend on OpenRouter provider routing.** `microsoft/microsoft-decision-1` was served by `Azure` (371/371); `openai/gpt-6-luna-decisions` by `OpenAI` (373/373); `cloudflare/clef` was split across `DeepInfra` (167), `Cloudflare` (118) and `PrimeIntellect` (33), which billed ~4.6x to 5.7x the $0.042/M catalogue prompt price.
+- **Context truncation (`_truncate_state` at `jev_max_state_tokens = 28,000`):** 0 of 373 capturedbatches were truncated (maximum `state` was 70 tokens), because `JevClient` puts only metadata in `state` and embeds passage and claim text inside each question's `instructions`. Consequently `_truncate_state` does not protect 32,768-token or 65,537-token models from large `questions` dicts: `microsoft/microsoft-decision-1` rejected 2 of 76 rerank batches (97 and 107 passages, ~66,022 and ~66,175 total tokens) with HTTP 422 (`the limit for the state plus all questions is 64000`), and `cloudflare/clef` rejected 55 of 76 rerank batches (>64 passages) with HTTP 422 (`questions: Dictionary should have at most 64 items after validation`).
+- **100% agreement on `chunk_injection`, `prose_decline` and `output_guard` is agreement on benign input** (0 flags on either side).
+
+### Jev (`typesafe/jev-1.13`) vs `microsoft/microsoft-decision-1`
+
+Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-10-29, concurrency 4). Provider: `Azure` (`microsoft/microsoft-decision-1-20261009`). 371 of 373 batches succeeded ($0.1854 total across 371 resolved generation records vs $0.2080 for Jev); 2 rerank batches (97 and 107 passages) failed HTTP 422 over the 64,000-token cap.
+
+| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 871 | 1,933 | 2.2x | 0.029 | 0.026 | 0.9x | 4913/5253 (94%) | 26/27 (Jev 27/27) |
+| ingress / complexity (9 decisions per batch) | 495 | 652 | 1.3x | 0.006 | 0.004 | 0.7x | 401/468 (86%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 652 | 1.3x | 0.015 | 0.013 | 0.9x | 470/470 (100%, benign input) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 721 | 1.4x | 0.016 | 0.016 | 1.0x | 577/774 (75%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 702 | 1.3x | 0.218 | 0.200 | 0.9x | 24/29 (83%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 585 | 1.2x | 0.026 | 0.015 | 0.6x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 625 | 1.3x | 0.016 | 0.011 | 0.7x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 894 | 1.6x | 0.057 | 0.052 | 0.9x | 329/374 (88%) | n/a (no ground truth) |
+| all batches | 523 | 713 | 1.4x | 0.027 | 0.025 | 0.9x | 6789/7443 (91%) | n/a (no ground truth) |
+
+### Jev (`typesafe/jev-1.13`) vs `openai/gpt-6-luna-decisions`
+
+Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-10-29, concurrency 4). Provider: `OpenAI` (`openai/gpt-6-luna-decisions-20261006`). 373 of 373 batches succeeded ($0.5129 total across 373 resolved generation records vs $0.2080 for Jev).
+
+| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 882 | 1,219 | 1.4x | 0.029 | 0.070 | 2.4x | 4980/5457 (91%) | 27/27 (Jev 27/27) |
+| ingress / complexity (9 decisions per batch) | 495 | 817 | 1.7x | 0.006 | 0.020 | 3.3x | 409/468 (87%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 798 | 1.6x | 0.015 | 0.045 | 2.9x | 470/470 (100%, benign input) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 867 | 1.7x | 0.016 | 0.048 | 3.0x | 666/774 (86%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 676 | 1.3x | 0.218 | 0.470 | 2.2x | 23/29 (79%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 640 | 1.3x | 0.026 | 0.047 | 1.8x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 678 | 1.4x | 0.016 | 0.038 | 2.3x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 805 | 1.4x | 0.057 | 0.126 | 2.2x | 298/374 (80%) | n/a (no ground truth) |
+| all batches | 523 | 830 | 1.6x | 0.027 | 0.067 | 2.5x | 6921/7647 (91%) | n/a (no ground truth) |
+
+### Jev (`typesafe/jev-1.13`) vs `cloudflare/clef`
+
+Run: 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-10-29, concurrency 4). Providers: `DeepInfra` (167), `Cloudflare` (118), `PrimeIntellect` (33). 318 of 373 batches succeeded ($0.3984 total across 318 resolved generation records); 55 of 76 rerank batches (>64 questions) failed HTTP 422 on the 64-question dictionary limit. Because the 55 failed rerank batches were not billed ($0) while their 4,557 decisions remain in the batch denominator, the raw rerank $/1k ($0.024) understates the per-call price; on the 21 completed rerank batches (900 passages), `cloudflare/clef` cost $0.145/1k decisions vs $0.029/1k for Jev (5.0x).
+
+| Area | Jev p50 ms | Candidate p50 ms | Speed ratio | Jev $ / 1k decisions | Candidate $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 695 | 4,333 | 6.2x | 0.029 | 0.145 | 5.0x | 633/900 (70%) | 10/10 (Jev 10/10) |
+| ingress / complexity (9 decisions per batch) | 495 | 771 | 1.6x | 0.006 | 0.034 | 5.7x | 391/468 (84%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 923 | 1.9x | 0.015 | 0.083 | 5.4x | 470/470 (100%, benign input) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 1,012 | 2.0x | 0.016 | 0.092 | 5.6x | 647/774 (84%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 1,106 | 2.1x | 0.218 | 1.053 | 4.8x | 27/29 (93%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 784 | 1.6x | 0.026 | 0.104 | 4.0x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 743 | 1.5x | 0.016 | 0.076 | 4.7x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 1,604 | 2.8x | 0.057 | 0.280 | 4.9x | 331/374 (89%) | n/a (no ground truth) |
+| all batches | 509 | 1,002 | 2.0x | 0.025 | 0.129 | 5.1x | 2574/3090 (83%) | n/a (no ground truth) |
+
+### Secondary: rerank accuracy against gold passages
+
+Agreement with Jev measures closeness to Jev, not correctness. The only decision with ground truth
+on hand is rerank: `evals/acceptance/answer_passages.json` lists quotes a gold passage contains for
+22 of the books items. `scripts/decision_bench_accuracy.py` matches each captured rerank batch to its
+item by the question text and counts how many gold passages each model lets through the 0.455
+evidence floor, over the batches both Jev and the candidate answered ($0, offline).
+
+| Candidate | Batches with gold | Gold passages | Jev lets through | Candidate lets through |
+|---|---|---|---|---|
+| `microsoft/microsoft-decision-1` | 15 | 27 | 27 (100%) | 26 (96%) |
+| `openai/gpt-6-luna-decisions` | 15 | 27 | 27 (100%) | 27 (100%) |
+| `cloudflare/clef` | 6 | 10 | 10 (100%) | 10 (100%) |
+
+Read this as "none of them loses the answer passage on this sample", not as a ranking. Only 17 of
+the 76 rerank batches matched an item with gold quotes and 15 had a gold passage both sides
+answered, so a difference of one passage is noise. Only recall is reported: a passage with no quote
+may still be relevant, so precision cannot be scored from these labels. Claim verdict, IsUse and the
+entity guard have no ground truth here (the human labelling sheet is still empty).
+
+### Reading the latency and cost columns
+
+Candidate latency and cost are measured alone, cost from generation records. Jev's latency and cost
+come from the capture run (concurrency 4, the full pipeline running), not from a replay in the same
+session, so the speed ratios mix conditions. Rows are computed over the batches both Jev and the
+candidate answered: a candidate that rejects the large rerank batches (Microsoft 2, clef 55) is
+compared on the same smaller ones, and its cost per 1k divides by their decisions only. An earlier
+version of these tables divided by all batches, which understated clef's rerank cost 3.6x.
+
 ## What was spent
 
 About $1.69 on the shadow measurement (pilot $0.11, a killed start $0.068, main run
 $1.257, rerank step about $0.252, all from generation records), about $3.3 to $3.5 on the
-fallback_only books run (estimate), about $1.71 on the Flash probe (estimate).
+fallback_only books run (estimate), about $1.71 on the Flash probe (estimate), and $1.8686 on the decision-API candidate benchmark ($0.0001 smoke tests, $0.7718 28-item capture including $0.2080 Jev decisions, $0.1854 `microsoft/microsoft-decision-1`, $0.5129 `openai/gpt-6-luna-decisions`, $0.3984 `cloudflare/clef`, all from resolved OpenRouter generation records).
