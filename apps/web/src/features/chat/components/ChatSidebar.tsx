@@ -164,7 +164,7 @@ export function ChatSidebar({
               type="button"
               aria-label={rail ? chat.title : undefined}
               title={rail ? chat.title : undefined}
-              className={`flex min-w-0 items-center rounded-md text-left focus-visible:outline-2 focus-visible:outline-focus-ring ${rail ? 'justify-center p-2' : 'flex-1 gap-2 truncate px-2 py-1.5 max-lg:py-2.5'}`}
+              className={`flex min-w-0 items-center rounded-md text-left text-sm focus-visible:outline-2 focus-visible:outline-focus-ring ${rail ? 'justify-center p-2' : 'flex-1 gap-2 truncate px-2 py-1.5 max-lg:py-2.5'}`}
               onClick={() => void navigate({ to: '/chat/$chatId', params: { chatId: chat.id } })}
             >
               <MessageSquare size={14} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden="true" />
@@ -209,7 +209,7 @@ export function ChatSidebar({
         aria-label="Chat navigation"
         className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)]' : 'hidden lg:flex'} ${collapsed ? 'lg:w-16' : 'lg:w-[280px]'} h-full shrink-0 flex-col border-r border-border bg-sidebar text-fg`}
       >
-        <div className={`flex h-14 shrink-0 items-center border-b border-border ${rail ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+        <div className={`flex shrink-0 items-center border-b border-border ${rail ? 'flex-col justify-center gap-1.5 px-2 py-2' : 'h-14 justify-between gap-2 px-4'}`}>
           <div className={`flex min-w-0 items-center ${rail ? 'justify-center' : 'gap-2.5'}`}>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-fg">
               <ShieldCheck size={17} strokeWidth={1.75} aria-hidden="true" />

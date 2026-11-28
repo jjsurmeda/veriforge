@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
+import { RunProgress } from './RunProgress'
+import { CountUp, Typed } from '../animate'
 import {
-  Bot,
   Check,
   ChevronDown,
   CircleAlert,
@@ -10,6 +11,7 @@ import {
   Layers3,
   Link2,
   Search,
+  ShieldCheck,
   UserRound,
 } from 'lucide-react'
 
@@ -36,6 +38,8 @@ interface Props {
   onOpenSources?: (sourceNumber?: number, messageId?: string) => void
   onSelectMessage?: (messageId: string) => void
   onShowSteps?: (message: MessageOut) => void
+  /** Opens the Metrics tab for this answer's run. */
+  onShowMetrics?: (message: MessageOut) => void
   /** Opens the Trace tab on the gate that blocked, from the decline message. */
   onShowGates?: () => void
   /** Which escalation paths this account may use (item 4). Defaults to both,
@@ -158,12 +162,12 @@ function AnswerFooter({ metrics }: { metrics: Record<string, unknown> | null | u
   if (!hasAnything) return null
   return (
     <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border pt-2 font-mono text-2xs tabular-nums text-fg-muted">
-      {faithfulness !== null && faithfulness !== undefined && <span>faithful <span className="text-success">{fmt(faithfulness)}</span></span>}
-      {minSupport !== null && minSupport !== undefined && <span>min support {fmt(minSupport)}</span>}
-      {totalMs !== null && <span>{(totalMs / 1000).toFixed(1)}s</span>}
-      {tokensIn !== undefined && tokensOut !== undefined && <span>tokens {tokensIn}/{tokensOut}</span>}
-      {credits !== undefined && <span>{formatCredits(credits)} credits</span>}
-      {contextUsed !== undefined && contextWindow !== undefined && <span>context {(contextUsed / 1000).toFixed(1)}k/{(contextWindow / 1000).toFixed(0)}k</span>}
+      {faithfulness !== null && faithfulness !== undefined && <span>faithful <span className="text-success"><CountUp value={faithfulness * 100} digits={0} />%</span></span>}
+      {totalMs !== null && <span><CountUp value={totalMs / 1000} digits={1} />s</span>}
+      {minSupport !== null && minSupport !== undefined && <span>min support <CountUp value={minSupport} digits={2} /></span>}
+      {tokensIn !== undefined && tokensOut !== undefined && <span>tokens <CountUp value={tokensIn} />/<CountUp value={tokensOut} /></span>}
+      {credits !== undefined && <span><CountUp value={credits} format={formatCredits} /> credits</span>}
+      {contextUsed !== undefined && contextWindow !== undefined && <span>context <CountUp value={contextUsed / 1000} digits={1} />k/{(contextWindow / 1000).toFixed(0)}k</span>}
     </div>
   )
 }
@@ -196,20 +200,37 @@ function RevisionBanner({ diff }: { diff: string }) {
   )
 }
 
+function SuggestionsPending() {
+  return (
+    <section className="mx-auto w-full max-w-[720px] px-1 pb-4" role="status">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+        <span className="run-orbit shrink-0" aria-hidden="true"><i /><i /><i /></span>
+        <span className="thinking-shimmer text-sm">Thinking up follow-up questions…</span>
+      </div>
+    </section>
+  )
+}
+
 function SuggestionsRow({ questions, onSelect }: { questions: string[]; onSelect: (question: string) => void }) {
+  const [open, setOpen] = useState(true)
   return (
     <section className="mx-auto w-full max-w-[720px] px-1 pb-4" aria-labelledby="related-follow-ups-heading">
       <div className="rounded-xl border border-border bg-surface p-2">
-        <span id="related-follow-ups-heading" className="block px-2 py-1 text-xs font-medium text-fg">Related</span>
-        <span className="block px-2 pb-1 text-2xs text-fg-muted">Suggested follow-ups:</span>
-        <div className="divide-y divide-border">
+        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus-ring">
+          <span>
+            <span id="related-follow-ups-heading" className="block text-xs font-medium text-fg">Related</span>
+            <span className="block text-2xs text-fg-muted">Suggested follow-ups ({questions.length})</span>
+          </span>
+          <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 text-fg-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && <div className="divide-y divide-border">
           {questions.map((question) => (
             <button key={question} type="button" onClick={() => onSelect(question)} className="flex min-h-11 w-full items-center gap-2 rounded-none px-3 text-left text-sm text-fg transition-colors duration-150 hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus-ring">
               <Search size={14} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden="true" />
               <span className="min-w-0 flex-1">{question}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </div>
     </section>
   )
@@ -235,7 +256,7 @@ function AbstentionActions({ actions, onSelect }: { actions: AbstainAction[]; on
   )
 }
 
-function MessageActions({ message, content, onShowSteps }: { message: MessageOut; content: string; onShowSteps?: (message: MessageOut) => void }) {
+function MessageActions({ message, content, onShowSteps, onShowCitations, onShowMetrics }: { message: MessageOut; content: string; onShowSteps?: (message: MessageOut) => void; onShowCitations?: (message: MessageOut) => void; onShowMetrics?: (message: MessageOut) => void }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!navigator.clipboard) return
@@ -256,51 +277,14 @@ function MessageActions({ message, content, onShowSteps }: { message: MessageOut
       <button type="button" aria-label="Link to message" title="Link to message" onClick={() => void link()} className="icon-button size-8">
         <Link2 size={15} strokeWidth={1.75} aria-hidden="true" />
       </button>
+      {onShowCitations && (message.citations?.length ?? 0) > 0 && <button type="button" onClick={() => onShowCitations(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show citations</button>}
       {onShowSteps && message.run_id && <button type="button" onClick={() => onShowSteps(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show steps</button>}
+      {onShowMetrics && message.run_id && <button type="button" onClick={() => onShowMetrics(message)} className="ml-2 text-xs text-fg-muted underline decoration-transparent hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">Show all metrics</button>}
     </div>
   )
 }
 
-function SourceCardRow({ message, onOpenSources, hoveredCitation, onHoverCitation }: { message: MessageOut; onOpenSources?: (sourceNumber?: number) => void; hoveredCitation: number | null; onHoverCitation: (citation: number | null) => void }) {
-  const citations = message.citations ?? []
-  if (citations.length === 0) return null
-  return (
-    <div className="mt-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-[0.1em] text-fg-muted"><FileText size={12} strokeWidth={1.75} aria-hidden="true" /> Sources</p>
-        <button type="button" aria-label={`Open ${citations.length} sources`} onClick={() => onOpenSources?.()} className="source-pill">
-          <Layers3 size={13} strokeWidth={1.75} aria-hidden="true" /> {citations.length} sources
-        </button>
-      </div>
-      <div className="flex gap-2 overflow-x-auto pb-1" role="list">
-        {citations.map((citation) => {
-          return (
-             <details key={citation.n} role="listitem" data-highlighted={hoveredCitation === citation.n ? 'true' : undefined} onMouseEnter={() => onHoverCitation(citation.n)} onMouseLeave={() => onHoverCitation(null)} className={`group w-56 shrink-0 overflow-hidden rounded-lg border bg-surface transition-[border-color,background-color] duration-150 open:bg-raised hover:border-border-strong ${hoveredCitation === citation.n ? 'border-border-strong bg-raised-hover' : 'border-border'}`}>
-
-              <summary onClick={() => onOpenSources?.(citation.n)} className="flex min-h-16 cursor-pointer list-none flex-col gap-1 px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-medium text-fg">[{citation.n}] {citation.document_name ?? (citation.url ? 'Web source' : 'Source')}</span>
-                </span>
-                {citation.url && <SourceLink url={citation.url} />}
-                <span className="line-clamp-2 text-2xs leading-4 text-fg-muted">{citation.excerpt ?? '(source expired)'}</span>
-                <span className="flex items-center justify-between gap-2">
-                  <VerdictBadge verdict={citation.verdict ?? null} />
-                  {citation.page != null && <span className="font-mono text-2xs text-fg-muted">p.{citation.page}</span>}
-                </span>
-              </summary>
-              <div className="border-t border-border px-3 py-2">
-                <p className="mb-1.5 line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-fg-muted">{citation.excerpt ?? '(source expired)'}</p>
-                <span className="font-mono text-2xs tabular-nums text-fg-muted">rerank {citation.rerank_score != null ? citation.rerank_score.toFixed(3) : '—'}{citation.p_supported != null && <span> · support {citation.p_supported.toFixed(2)}</span>}</span>
-              </div>
-            </details>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-export function MessageList({ messages, live, onSuggestion, onAbstainAction, onOpenSources, onSelectMessage, onShowSteps, onShowGates, mayUse = { web: true, deep: true }, replay, optimisticQuestion, loaded = true }: Props) {
+export function MessageList({ messages, live, onSuggestion, onAbstainAction, onOpenSources, onSelectMessage, onShowSteps, onShowMetrics, onShowGates, mayUse = { web: true, deep: true }, replay, optimisticQuestion, loaded = true }: Props) {
   const [hoveredCitation, setHoveredCitation] = useState<number | null>(null)
   const optimisticUserId = 'optimistic-user'
   const optimisticAssistantId = 'optimistic-assistant'
@@ -366,19 +350,14 @@ export function MessageList({ messages, live, onSuggestion, onAbstainAction, onO
             {isAssistant ? (
               <div className="w-full min-w-0">
                 <div className="mb-3 flex items-center gap-2">
-                  <span className="flex size-5 items-center justify-center rounded-md border border-border bg-surface text-fg" aria-hidden="true"><Bot size={14} strokeWidth={1.75} /></span>
-                  <span className="text-[0.8rem] font-medium text-fg-muted">Answer</span>
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-fg-strong text-on-strong shadow-sm" aria-hidden="true"><ShieldCheck size={16} strokeWidth={2} /></span>
+                  <span className="text-sm font-semibold text-fg">Veriforge</span>
                   <StatusLabel status={message.status} />
                 </div>
-                {isLivePlaceholder && !live?.hold && (
-                  <div className="mb-3 rounded-lg border border-border bg-sidebar p-3" role="status" aria-label="Working">
-                    <div className="mb-2 flex items-center justify-between gap-3"><span className="thinking-shimmer text-sm font-medium">Working</span><span className="inline-flex items-center gap-1 text-fg-muted" aria-hidden="true"><span className="thinking-dot size-1 rounded-full bg-current" /><span className="thinking-dot size-1 rounded-full bg-current" /><span className="thinking-dot size-1 rounded-full bg-current" /></span></div>
-                    <ol className="space-y-1.5">{[...(live?.steps ?? [])].reverse().slice(0, 4).map((step) => <li key={`${step.seq ?? 0}-${step.node}`} className="flex items-center gap-2 text-xs text-fg-muted"><span className="text-fg-subtle">{step.type === 'step.completed' ? '✓' : '•'}</span><span>{step.label}</span></li>)}{live?.plan && <li className="text-xs text-fg-muted">Planning{live.plan.sub_questions.length > 0 ? `: ${live.plan.sub_questions.map((question) => question.question).join(' · ')}` : ''}</li>}{live?.thinking && <li className="line-clamp-2 text-xs text-fg-muted">{live.thinking}</li>}</ol>
-                  </div>
-                )}
+                {isLivePlaceholder && !live?.hold && !content && <RunProgress live={live} />}
                 <div className="answer-prose text-fg">
-                  {renderWithCitations(content, lookup, verdictFor, onOpenSources, (value) => setHoveredCitation(value), hoveredCitation)}
-                  {isLivePlaceholder && live?.hold && <span className="ml-2 inline-flex items-center gap-1 align-middle font-sans text-xs text-warning" role="status"><CircleAlert size={13} strokeWidth={1.75} aria-hidden="true" /> Verifying…</span>}
+                  <Typed text={content} active={isLivePlaceholder || (isAssistant && live?.messageId === message.id)} render={(shown) => renderWithCitations(shown, lookup, verdictFor, onOpenSources, (value) => setHoveredCitation(value), hoveredCitation)} />
+                  {isLivePlaceholder && live?.hold && <span className="ml-2 inline-flex items-center gap-1 align-middle font-sans text-xs text-warning" role="status"><span className="run-orbit-sm" aria-hidden="true"><i /><i /></span> <span className="thinking-shimmer">Verifying the answer…</span></span>}
                   {isLivePlaceholder && live?.status === 'streaming' && !live.hold && <span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse rounded-sm bg-fg-muted align-text-bottom" aria-hidden="true" />}
                 </div>
                 {revisionDiff && <RevisionBanner diff={revisionDiff} />}
@@ -392,9 +371,9 @@ export function MessageList({ messages, live, onSuggestion, onAbstainAction, onO
 
                   </details>
                 )}
-                 {!isLivePlaceholder && <SourceCardRow message={message} onOpenSources={onOpenSources} hoveredCitation={hoveredCitation} onHoverCitation={setHoveredCitation} />}
+                <AnswerFooter metrics={footerMetrics} />
 
-                 {isAssistant && <MessageActions message={message} content={content} onShowSteps={onShowSteps} />}
+                 {isAssistant && <MessageActions message={message} content={content} onShowSteps={onShowSteps} onShowCitations={onOpenSources ? (msg) => onOpenSources(undefined, msg.id) : undefined} onShowMetrics={onShowMetrics} />}
 
                 {/* The abstain text is server-written prose, so the gate it
                     names is rendered beside it rather than inside it. Live
@@ -409,16 +388,14 @@ export function MessageList({ messages, live, onSuggestion, onAbstainAction, onO
                     onShowGates={onShowGates}
                   />
                 )}
-
-                <AnswerFooter metrics={footerMetrics} />
               </div>
             ) : (
               <div className="flex max-w-[80%] items-start gap-2">
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-fg-muted" aria-hidden="true"><UserRound size={14} strokeWidth={1.75} /></span>
                 <div className="min-w-0 rounded-3xl rounded-br-lg bg-raised px-4 py-2.5 text-[0.9375rem] leading-6 text-fg">
                   <div className="whitespace-pre-wrap">{renderWithCitations(content, lookup, verdictFor, onOpenSources)}</div>
                   <div className="mt-1 flex justify-end"><StatusLabel status={message.status} /></div>
                 </div>
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-border-strong bg-raised-hover text-fg" aria-hidden="true"><UserRound size={15} strokeWidth={2} /></span>
               </div>
             )}
           </article>
@@ -431,11 +408,18 @@ export function MessageList({ messages, live, onSuggestion, onAbstainAction, onO
       {loaded && displayedMessages.length === 0 && !optimisticQuestion && (
         <div className="flex min-h-[42vh] items-center justify-center px-4 text-center">
           <div className="max-w-[32rem]">
-            <p className="text-sm text-fg-muted">Ask anything to start the conversation.</p>
-            <p className="mt-2 text-xs leading-5 text-fg-subtle">Citations, reviewer verdicts, and source details stay one step away while you work.</p>
+            <span className="hero-pop relative mx-auto flex size-16 items-center justify-center rounded-2xl bg-fg-strong text-on-strong shadow-lg ring-4 ring-border/60" aria-hidden="true">
+              <ShieldCheck size={32} strokeWidth={1.75} />
+            </span>
+            <h2 style={{ "--d": "250ms" } as React.CSSProperties} className="hero-rise mt-5 text-3xl font-semibold tracking-tight text-fg">Veriforge</h2>
+            <p style={{ "--d": "380ms" } as React.CSSProperties} className="hero-rise mt-1 text-[0.7rem] font-medium uppercase tracking-[0.22em] text-fg-muted">Evidence workbench</p>
+            <div style={{ "--d": "500ms" } as React.CSSProperties} className="hero-rise mx-auto my-6 h-px w-24 bg-gradient-to-r from-transparent via-border-strong to-transparent" aria-hidden="true" />
+            <p style={{ "--d": "620ms" } as React.CSSProperties} className="hero-rise text-sm text-fg-muted">Ask anything to start the conversation.</p>
+            <p style={{ "--d": "740ms" } as React.CSSProperties} className="hero-rise mt-2 text-xs leading-5 text-fg-subtle">Citations, reviewer verdicts, and source details stay one step away while you work.</p>
           </div>
         </div>
       )}
+      {!showSuggestions && onSuggestion !== undefined && live?.status === 'streaming' && live.text.length > 0 && !live.hold && <SuggestionsPending />}
       {showSuggestions && <SuggestionsRow questions={suggestions} onSelect={onSuggestion!} />}
     </div>
   )

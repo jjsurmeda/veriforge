@@ -40,6 +40,7 @@ export default defineConfig({
   server: { proxy },
   test: {
     environment: 'jsdom',
+    setupFiles: ['src/test-setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })

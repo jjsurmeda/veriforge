@@ -1,7 +1,11 @@
 import { Timer } from 'lucide-react'
 
 import type { Metrics } from '../../../generated/types.gen'
+import { CountUp, useGrow } from '../../chat/animate'
 import { formatMs } from '../format'
+
+const Ms = ({ ms }: { ms: number }) => <CountUp value={ms} format={formatMs} />
+const BAR = 'transition-[width] duration-700 ease-out motion-reduce:transition-none'
 
 /** The pipeline's own order, not alphabetical. A waterfall that sorts by name
  *  reads as a list of words; one that follows the run reads as the run. Any
@@ -43,6 +47,7 @@ function orderStages(keys: string[]): string[] {
  *  sentence in the screen reader's `aria-label`.
  */
 function StageRows({ keys, byKey, scale }: { keys: string[]; byKey: Map<string, number>; scale: number }) {
+  const grown = useGrow()
   return (
     <ul className="mt-1.5 space-y-1.5">
       {keys.map((key) => {
@@ -54,9 +59,9 @@ function StageRows({ keys, byKey, scale }: { keys: string[]; byKey: Map<string, 
           <li key={key} className="grid grid-cols-[minmax(0,7.5rem)_1fr_4rem] items-center gap-2 text-xs">
             <span className="truncate text-fg">{stageLabel(key)}</span>
             <span className="h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-              <span className="block h-full rounded-full bg-fg-strong" style={{ width: `${width}%` }} />
+              <span className={`block h-full rounded-full bg-fg-strong ${BAR}`} style={{ width: grown ? `${width}%` : '0%' }} />
             </span>
-            <span className="text-right font-mono text-2xs tabular-nums text-fg-muted">{formatMs(ms)}</span>
+            <span className="text-right font-mono text-2xs tabular-nums text-fg-muted"><Ms ms={ms} /></span>
           </li>
         )
       })}
@@ -68,7 +73,7 @@ function GroupHeading({ title, ms }: { title: string; ms: number }) {
   return (
     <p className="mt-3 flex items-baseline justify-between gap-2 text-2xs font-medium text-fg-muted">
       <span>{title}</span>
-      <span className="font-mono tabular-nums">{formatMs(ms)}</span>
+      <span className="font-mono tabular-nums"><Ms ms={ms} /></span>
     </p>
   )
 }
@@ -83,6 +88,7 @@ export function LatencyWaterfall({ metrics }: { metrics: Metrics }) {
   const total = sum(stages)
   if (total <= 0) return null
 
+  const grown = useGrow()
   const generateIndex = stages.indexOf('generate')
   const hasAnswer = generateIndex !== -1
   const before = hasAnswer ? stages.slice(0, generateIndex) : []
@@ -113,7 +119,7 @@ export function LatencyWaterfall({ metrics }: { metrics: Metrics }) {
             : `Total ${formatMs(total)} across ${stages.length} stages.`
         }
       >
-        {hasAnswer && <div className="h-full bg-fg-muted" style={{ width: `${(waitMs / total) * 100}%` }} />}
+        {hasAnswer && <div className={`h-full bg-fg-muted ${BAR}`} style={{ width: grown ? `${(waitMs / total) * 100}%` : '0%' }} />}
         <div className="h-full flex-1 bg-fg-strong" />
       </div>
       {hasAnswer && (
@@ -126,7 +132,7 @@ export function LatencyWaterfall({ metrics }: { metrics: Metrics }) {
       {hasAnswer && (
         <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-2xs tabular-nums">
           <dt className="text-fg-muted">Time to first token</dt>
-          <dd className="text-fg">{ttftKnown ? formatMs(ttft) : 'not measured'}</dd>
+          <dd className="text-fg">{ttftKnown ? <Ms ms={ttft} /> : 'not measured'}</dd>
         </dl>
       )}
 
@@ -138,7 +144,7 @@ export function LatencyWaterfall({ metrics }: { metrics: Metrics }) {
       )}
       <GroupHeading title={hasAnswer ? 'Answer and review' : 'Pipeline'} ms={sum(after)} />
       <StageRows keys={after} byKey={byKey} scale={scaleOf(after)} />
-      <p className="mt-2 font-mono text-2xs tabular-nums text-fg-muted">total {formatMs(total)}</p>
+      <p className="mt-2 font-mono text-2xs tabular-nums text-fg-muted">total <Ms ms={total} /></p>
     </section>
   )
 }

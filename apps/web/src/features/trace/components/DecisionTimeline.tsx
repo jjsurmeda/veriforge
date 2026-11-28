@@ -12,6 +12,7 @@ import {
   type OutcomeTone,
 } from '../decisionMeta'
 import { formatMs } from '../format'
+import { CountUp, useGrow } from '../../chat/animate'
 
 function engineLabel(engine: Decision['engine']): string {
   if (engine === 'jev') return 'Jev'
@@ -84,6 +85,7 @@ function Reasoning({ reasoning }: { reasoning: string | null | undefined }) {
 }
 
 function NoulRow({ decision, stage }: { decision: Decision; stage: string | null }) {
+  const grown = useGrow()
   const probability = probabilityOf(decision)
   const threshold = decision.threshold
   const width = Math.max(0, Math.min(100, (probability ?? 0) * 100))
@@ -111,7 +113,7 @@ function NoulRow({ decision, stage }: { decision: Decision; stage: string | null
           aria-valuemax={1}
           aria-valuenow={probability ?? 0}
         >
-          <div className="h-full rounded-full bg-fg-strong" style={{ width: `${width}%` }} />
+          <div className="h-full rounded-full bg-fg-strong transition-[width] duration-700 ease-out motion-reduce:transition-none" style={{ width: grown ? `${width}%` : '0%' }} />
           {thresholdPosition !== null && (
             <span
               className="absolute -top-1 bottom-[-4px] border-l-2 border-border"
@@ -120,7 +122,7 @@ function NoulRow({ decision, stage }: { decision: Decision; stage: string | null
             />
           )}
         </div>
-        <span className="w-9 text-right font-mono text-2xs text-fg">{(probability ?? 0).toFixed(2)}</span>
+        <span className="w-9 text-right font-mono text-2xs text-fg"><CountUp value={probability ?? 0} digits={2} /></span>
         <Outcome label={outcome.label} tone={outcome.tone} />
       </div>
       <Reasoning reasoning={decision.reasoning} />
@@ -215,6 +217,7 @@ function isDynamicDecision(decision: Decision): boolean {
   // left flat they are exactly the "mostly Jev calls" reading KI-22 names.
   return (
     decision.stage === 'claim_verdict' ||
+    decision.stage === 'rerank' ||
     decision.name.startsWith('chunk_injection_') ||
     decision.name.startsWith('entity_') ||
     decision.name.startsWith('conflict_')
@@ -230,7 +233,7 @@ function DynamicSummary({
 }) {
   const [expanded, setExpanded] = useState(false)
   const labels = new Set(decisions.map((decision) => decisionLabel(decision.name, decision.stage ?? stage)))
-  const label = labels.size === 1 ? [...labels][0] : 'Dynamic checks'
+  const label = stage === 'rerank' ? 'passage scores' : labels.size === 1 ? [...labels][0] : 'Dynamic checks'
   return (
     <li className="py-1">
       <button
@@ -256,7 +259,7 @@ function DynamicSummary({
   )
 }
 
-function DecisionGroupSection({ group }: { group: DecisionGroup }) {
+function DecisionGroupSection({ group, flat = false }: { group: DecisionGroup; flat?: boolean }) {
   const dynamic = group.decisions.filter(isDynamicDecision)
   const ordinary = group.decisions.filter((decision) => !isDynamicDecision(decision))
   const maxLatency = Math.max(0, ...group.decisions.map((decision) => decision.latency_ms))
@@ -265,11 +268,11 @@ function DecisionGroupSection({ group }: { group: DecisionGroup }) {
   const callLabel = engines.length === 1 ? `1 ${engineLabel(engines[0])} call` : `${engines.length} engines`
 
   return (
-    <section className="rounded-lg border border-border bg-surface">
+    <section className={flat ? undefined : 'rounded-lg border border-border bg-surface'}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b border-border px-3 py-2">
         <h3 className="text-xs font-semibold text-fg">{decisionStageLabel(group.stage)}</h3>
         <span className="font-mono text-2xs text-fg-muted">
-          {callLabel} · {questionCount} {questionCount === 1 ? 'question' : 'questions'} · {formatMs(maxLatency)}
+          {callLabel} · {questionCount} {questionCount === 1 ? 'question' : 'questions'} · <CountUp value={maxLatency} format={formatMs} />
         </span>
       </header>
       <ul className="divide-y divide-border/70 px-3">
@@ -282,12 +285,12 @@ function DecisionGroupSection({ group }: { group: DecisionGroup }) {
   )
 }
 
-export function DecisionTimeline({ decisions }: { decisions: Decision[] }) {
+export function DecisionTimeline({ decisions, flat = false }: { decisions: Decision[]; flat?: boolean }) {
   if (decisions.length === 0) return null
   return (
-    <div className="space-y-3">
+    <div className={flat ? 'divide-y divide-border' : 'space-y-3'}>
       {groupDecisions(decisions).map((group) => (
-        <DecisionGroupSection key={group.key} group={group} />
+        <DecisionGroupSection key={group.key} group={group} flat={flat} />
       ))}
     </div>
   )
@@ -306,7 +309,7 @@ export function DecisionSummary({ decisions }: { decisions: Decision[] }) {
       <span aria-hidden="true">·</span>
       <span>Jev {jevCount}/{decisions.length}</span>
       <span aria-hidden="true">·</span>
-      <span>slowest call {formatMs(slowestCall)}</span>
+      <span>slowest call <CountUp value={slowestCall} format={formatMs} /></span>
     </div>
   )
 }

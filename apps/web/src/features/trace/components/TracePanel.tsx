@@ -8,6 +8,9 @@ import { PanelError } from '../../../components/ui/PanelError'
 import type { RunStatus } from '../../chat/store'
 import type { Decision, MessageOut, Metrics, RetrievedChunk, RunStarted, StepCompleted, StepStarted } from '../../../generated/types.gen'
 import { SourcesTab } from '../../chat/components/SourcesTab'
+import { TabIntro } from './TabIntro'
+import { CountUp } from '../../chat/animate'
+import { PanelLoading } from '../../../components/ui/PanelLoading'
 import { CitationsTab } from './CitationsTab'
 import { DecisionSummary, DecisionTimeline } from './DecisionTimeline'
 import { EvidenceGateCard } from './EvidenceGateCard'
@@ -27,6 +30,7 @@ interface Props {
   query?: string | null
   chatId: string | null
   viewerDocumentId: string | null
+  viewerChunkId?: string | null
   open?: boolean
   expanded?: boolean
   activeTab?: TraceTab
@@ -34,7 +38,7 @@ interface Props {
   onOpenChange?: (open: boolean) => void
   onExpandedChange?: (expanded: boolean) => void
   onTabChange?: (tab: TraceTab) => void
-  onViewDocument?: (documentId: string) => void
+  onViewDocument?: (documentId: string, chunkId?: string) => void
   onCloseViewer?: () => void
   selectedMessage?: MessageOut | null
   scrollToTopSignal?: number
@@ -50,14 +54,26 @@ interface Props {
 
 export type TraceTab = 'sources' | 'citations' | 'trace' | 'metrics'
 
-function StepRow({ step, streaming }: { step: StepView; streaming: boolean }) {
+function StepRow({ step, streaming, delay }: { step: StepView; streaming: boolean; delay: number }) {
   return (
-    <li className="flex items-baseline justify-between gap-2 border-b border-border/60 py-2 last:border-b-0">
+    <li style={{ '--d': `${delay}ms` } as React.CSSProperties} className="step-in flex items-baseline justify-between gap-2 border-b border-border/60 py-2 last:border-b-0">
       <span className="text-xs text-fg">{step.label}</span>
       <span className="font-mono text-2xs tabular-nums text-fg-muted">
-        {step.durationMs !== null ? formatMs(step.durationMs) : streaming ? 'running' : 'no timing'}
+        {step.durationMs !== null ? <CountUp value={step.durationMs} format={formatMs} /> : streaming ? 'running' : 'no timing'}
       </span>
     </li>
+  )
+}
+
+/** Steps appear one at a time. Rows already present when the card opens are
+ *  staggered; rows that arrive later (a live run) simply appear as they come. */
+function StepsCard({ steps, streaming }: { steps: StepView[]; streaming: boolean }) {
+  const initial = useRef(steps.length)
+  return (
+    <section aria-labelledby="trace-steps-heading" className="rounded-lg border border-border bg-surface">
+      <header className="border-b border-border px-3 py-2"><h3 id="trace-steps-heading" className="text-xs font-semibold text-fg">Steps</h3></header>
+      <ul className="px-3">{steps.map((step, index) => <StepRow key={index} step={step} streaming={streaming} delay={index < initial.current ? Math.min(index, 14) * 120 : 0} />)}</ul>
+    </section>
   )
 }
 
@@ -65,7 +81,7 @@ function SectionHeading({ id, children }: { id?: string; children: ReactNode }) 
   return <h3 id={id} className="mb-1.5 text-xs font-medium text-fg-muted">{children}</h3>
 }
 
-function StatTile({ label, value, detail }: { label: string; value: string; detail?: string }) {
+function StatTile({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
   return (
     <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
       <p className="text-2xs text-fg-muted">{label}</p>
@@ -103,7 +119,7 @@ function RunInfo({ started, reranker }: { started: RunStarted | null | undefined
   )
 }
 
-function MetricsTab({ metrics, decisions, started, reranker }: { metrics: Metrics | null; decisions: Decision[]; started: RunStarted | null | undefined; reranker: string | null }) {
+function MetricsTab({ metrics, decisions, started, reranker, loading, query }: { loading?: boolean; query?: string | null; metrics: Metrics | null; decisions: Decision[]; started: RunStarted | null | undefined; reranker: string | null }) {
   const latency = Object.entries(metrics?.latency_ms ?? {})
   const total = latency.reduce((sum, [, ms]) => sum + ms, 0)
   const faithfulness = metrics?.faithfulness
@@ -117,7 +133,9 @@ function MetricsTab({ metrics, decisions, started, reranker }: { metrics: Metric
           System-wide decision layer
         </Link>
       </div>
-      {!metrics ? (
+      {!metrics && loading ? (
+        <PanelLoading title="Measuring this run…" hint="Latency, tokens, credits and faithfulness scores land when the run completes." />
+      ) : !metrics ? (
         <PanelEmpty
           icon={<Gauge size={18} strokeWidth={1.75} aria-hidden="true" />}
           title="No metrics yet."
@@ -126,12 +144,12 @@ function MetricsTab({ metrics, decisions, started, reranker }: { metrics: Metric
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <StatTile label="Total time" value={formatMs(total)} />
-            <StatTile label="First token" value={metrics.ttft_ms !== null && metrics.ttft_ms !== undefined ? formatMs(metrics.ttft_ms) : 'not measured'} />
-            <StatTile label="Tokens" value={formatCount((metrics.tokens_in ?? 0) + (metrics.tokens_out ?? 0))} detail={`${formatCount(metrics.tokens_in ?? 0)} in · ${formatCount(metrics.tokens_out ?? 0)} out`} />
-            <StatTile label="Credits" value={metrics.credits !== undefined ? formatCredits(metrics.credits) : '—'} />
-            <StatTile label="Faithfulness" value={faithfulness !== null && faithfulness !== undefined ? faithfulness.toFixed(2) : '—'} detail={minSupport !== null && minSupport !== undefined ? `min support ${minSupport.toFixed(2)}` : undefined} />
-            <StatTile label="Context used" value={formatCount(metrics.context_used ?? 0)} detail={`of ${formatCount(metrics.context_window ?? 0)}`} />
+            <StatTile label="Total time" value={<CountUp value={total} format={formatMs} />} />
+            <StatTile label="First token" value={metrics.ttft_ms !== null && metrics.ttft_ms !== undefined ? <CountUp value={metrics.ttft_ms} format={formatMs} /> : 'not measured'} />
+            <StatTile label="Tokens" value={<CountUp value={(metrics.tokens_in ?? 0) + (metrics.tokens_out ?? 0)} format={(n) => formatCount(Math.round(n))} />} detail={<><CountUp value={metrics.tokens_in ?? 0} format={(n) => formatCount(Math.round(n))} /> in · <CountUp value={metrics.tokens_out ?? 0} format={(n) => formatCount(Math.round(n))} /> out</>} />
+            <StatTile label="Credits" value={metrics.credits !== undefined ? <CountUp value={metrics.credits} format={formatCredits} /> : '—'} />
+            <StatTile label="Faithfulness" value={faithfulness !== null && faithfulness !== undefined ? <CountUp value={faithfulness} digits={2} /> : '—'} detail={minSupport !== null && minSupport !== undefined ? <>min support <CountUp value={minSupport} digits={2} /></> : undefined} />
+            <StatTile label="Context used" value={<CountUp value={metrics.context_used ?? 0} format={(n) => formatCount(Math.round(n))} />} detail={<>of <CountUp value={metrics.context_window ?? 0} format={(n) => formatCount(Math.round(n))} /></>} />
           </div>
           <LatencyWaterfall metrics={metrics} />
         </>
@@ -140,7 +158,7 @@ function MetricsTab({ metrics, decisions, started, reranker }: { metrics: Metric
   )
 }
 
-export function TracePanel({ steps: rawSteps, decisions, thinking, streaming, chunks, metrics, hold, query, chatId, viewerDocumentId, open, expanded, activeTab, focusSource, onOpenChange, onExpandedChange, onTabChange, onViewDocument, onCloseViewer, selectedMessage, scrollToTopSignal, traceStatus, onRetryTrace, started, failure }: Props) {
+export function TracePanel({ steps: rawSteps, decisions, thinking, streaming, chunks, metrics, hold, query, chatId, viewerDocumentId, viewerChunkId, open, expanded, activeTab, focusSource, onOpenChange, onExpandedChange, onTabChange, onViewDocument, onCloseViewer, selectedMessage, scrollToTopSignal, traceStatus, onRetryTrace, started, failure }: Props) {
   const [internalOpen, setInternalOpen] = useState(true)
   const [internalExpanded, setInternalExpanded] = useState(false)
   const [internalTab, setInternalTab] = useState<TraceTab>('trace')
@@ -205,16 +223,17 @@ export function TracePanel({ steps: rawSteps, decisions, thinking, streaming, ch
             <button type="button" aria-label="Collapse workspace panel" onClick={() => setOpen(false)} className="icon-button size-8"><PanelRight size={16} strokeWidth={1.75} aria-hidden="true" /></button>
           </div>
         </header>
-        {hold && <p className="border-b border-border/20 bg-raised px-4 py-2 text-xs text-warning" role="status">Verifying… the reviewed answer lands when checks finish.</p>}
+        {hold && streaming && <p className="border-b border-border/20 bg-raised px-4 py-2 text-xs text-warning" role="status"><span className="run-orbit-sm mr-2" aria-hidden="true"><i /><i /></span>Verifying… the reviewed answer lands when checks finish.</p>}
+        {tab !== 'sources' && <TabIntro tab={tab} query={query} />}
         <div ref={bodyRef} className={`min-h-0 flex-1 overflow-y-auto ${tab === 'sources' ? 'flex flex-col overflow-hidden p-0' : 'px-4 py-4'}`}>
-          {tab === 'sources' && <div id="workspace-sources" role="tabpanel" className="flex min-h-0 flex-1 flex-col"><SourcesTab chatId={chatId} viewerDocumentId={viewerDocumentId} onViewDocument={(documentId) => onViewDocument?.(documentId)} onCloseViewer={() => onCloseViewer?.()} /></div>}
-          {tab === 'citations' && <div id="workspace-citations" role="tabpanel"><CitationsTab chunks={chunks} message={selectedMessage} query={query} onOpenDocument={onViewDocument} /></div>}
+          {tab === 'sources' && <div id="workspace-sources" role="tabpanel" className="flex min-h-0 flex-1 flex-col"><SourcesTab chatId={chatId} viewerDocumentId={viewerDocumentId} viewerChunkId={viewerChunkId} onViewDocument={(documentId) => onViewDocument?.(documentId)} onCloseViewer={() => onCloseViewer?.()} /></div>}
+          {tab === 'citations' && <div id="workspace-citations" role="tabpanel"><CitationsTab focusSource={focusSource} loading={streaming} chunks={chunks} message={selectedMessage} query={query} onOpenDocument={onViewDocument} /></div>}
           {tab === 'trace' && <div id="workspace-trace" role="tabpanel" className="space-y-5">
             {failure && <p className="flex items-start gap-2 rounded-lg border border-danger/40 bg-surface px-3 py-2.5 text-xs text-danger"><CircleX size={14} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden="true" /><span>This run failed. {failure}</span></p>}
             {thinking.length > 0 && <section><details><summary className="cursor-pointer text-xs font-medium text-fg-muted hover:text-fg">Thinking</summary><p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-fg-muted">{thinking}</p></details></section>}
-            {steps.length > 0 && <section aria-labelledby="trace-steps-heading"><SectionHeading id="trace-steps-heading">Steps</SectionHeading><ul>{steps.map((step, index) => <StepRow key={index} step={step} streaming={streaming} />)}</ul></section>}
+            {steps.length > 0 && <StepsCard key={tracedRunId ?? selectedMessage?.run_id ?? 'run'} steps={steps} streaming={streaming} />}
             <EvidenceGateCard decisions={decisions} />
-            {timelineDecisions.length > 0 && <section aria-labelledby="decision-timeline-heading"><SectionHeading id="decision-timeline-heading">Decisions by stage</SectionHeading><DecisionTimeline decisions={timelineDecisions} /></section>}
+            {timelineDecisions.length > 0 && <section aria-labelledby="decision-timeline-heading" className="rounded-lg border border-border bg-surface"><header className="flex items-center gap-2 border-b border-border px-3 py-2"><ListTree size={13} strokeWidth={1.75} className="text-fg" aria-hidden="true" /><h3 id="decision-timeline-heading" className="text-xs font-semibold text-fg">Decisions by stage</h3></header><DecisionTimeline decisions={timelineDecisions} flat /></section>}
             {steps.length === 0 && decisions.length === 0 && thinking.length === 0 && !failure && (
               // Item 6: a dropped replay leaves the same empty arrays as a
               // chat that has never run, so "No run yet." was a confident
@@ -244,7 +263,7 @@ export function TracePanel({ steps: rawSteps, decisions, thinking, streaming, ch
               )
             )}
           </div>}
-          {tab === 'metrics' && <div id="workspace-metrics" role="tabpanel"><MetricsTab metrics={metrics} decisions={decisions} started={started} reranker={reranker} /></div>}
+          {tab === 'metrics' && <div id="workspace-metrics" role="tabpanel"><MetricsTab query={query} loading={streaming} metrics={metrics} decisions={decisions} started={started} reranker={reranker} /></div>}
         </div>
       </aside>
     </>

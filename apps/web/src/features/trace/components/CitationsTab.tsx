@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, FileText, Globe2, Quote } from 'lucide-react'
 
 import type { MessageOut, RetrievedChunk } from '../../../generated/types.gen'
+import { PanelLoading } from '../../../components/ui/PanelLoading'
 import { PanelEmpty } from '../../../components/ui/PanelEmpty'
 import { VerdictBadge } from './CitationChip'
 import { SourceLink } from './SourceLink'
@@ -10,7 +11,10 @@ interface Props {
   chunks: RetrievedChunk[]
   message?: MessageOut | null
   query?: string | null
-  onOpenDocument?: (documentId: string) => void
+  onOpenDocument?: (documentId: string, chunkId?: string) => void
+  loading?: boolean
+  /** 1-based citation number the reader clicked in the answer. */
+  focusSource?: number | null
 }
 
 function SourceName({ chunk }: { chunk: RetrievedChunk }) {
@@ -39,8 +43,17 @@ function chunkForCitation(citation: NonNullable<MessageOut['citations']>[number]
   }
 }
 
-export function CitationsTab({ chunks, message, query, onOpenDocument }: Props) {
+export function CitationsTab({ chunks, message, query, onOpenDocument, loading, focusSource }: Props) {
   const [alsoOpen, setAlsoOpen] = useState(false)
+  const [expanded, setExpanded] = useState<Set<number>>(() => new Set())
+  const toggle = (n: number) => setExpanded((prev) => { const next = new Set(prev); if (!next.delete(n)) next.add(n); return next })
+  // Clicking [n] in the answer opens that chunk's full text too.
+  useEffect(() => {
+    if (focusSource != null) setExpanded((prev) => new Set(prev).add(focusSource))
+  }, [focusSource])
+  if (chunks.length === 0 && !message?.citations?.length && loading) {
+    return <PanelLoading title="Finding sources…" hint="Searching your documents. Cited passages and verdicts appear here as soon as they are found." />
+  }
   if (chunks.length === 0 && !message?.citations?.length) {
     return (
       <PanelEmpty
@@ -59,33 +72,37 @@ export function CitationsTab({ chunks, message, query, onOpenDocument }: Props) 
 
   return (
     <div>
-      {query && <p className="border-b border-border px-4 py-3 text-xs text-fg-muted">Results for <span className="text-fg">‘{query.length > 42 ? `${query.slice(0, 42)}…` : query}’</span></p>}
       <section aria-labelledby="cited-sources-heading">
         <h3 id="cited-sources-heading" className="px-4 pb-1 pt-3 text-2xs font-medium uppercase tracking-[0.1em] text-fg-subtle">Cited ({cited.length})</h3>
         <ol className="divide-y divide-border">
           {cited.map(({ chunk, citation }, index) => {
+            const n = index + 1
+            const isOpen = expanded.has(n)
+            const isFocused = focusSource === n
             const documentId = chunk.document_id ?? null
-            const content = (
-              <>
-                <div className="mb-1 flex items-center justify-between gap-3">
-                  <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-fg"><span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-raised px-1 font-mono text-2xs tabular-nums text-fg-muted">{index + 1}</span><SourceName chunk={chunk} /></span>
-          {(chunk.page != null || chunk.heading_path) && <span className="shrink-0 truncate font-mono text-2xs text-fg-muted">{chunk.page != null ? `p.${chunk.page}` : chunk.heading_path}</span>}
-                </div>
-                <p className="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-fg-muted">{chunk.excerpt}</p>
-                {citation && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <VerdictBadge verdict={citation.verdict ?? null} />
-                    <span className="font-mono text-2xs tabular-nums text-fg-muted">
-                      support {citation.p_supported != null ? citation.p_supported.toFixed(2) : '—'}
-                      {chunk.rerank_score != null && <> · rerank {chunk.rerank_score.toFixed(3)}</>}
-                    </span>
-                  </div>
-                )}
-              </>
-            )
             return (
-              <li key={`${chunk.chunk_id}-${index}`} id={`trace-source-${index + 1}`} className="px-4 py-3 transition-colors duration-150 hover:bg-raised-hover">
-                {documentId && onOpenDocument ? <button type="button" onClick={() => onOpenDocument(documentId)} className="w-full text-left focus-visible:outline-2 focus-visible:outline-focus-ring">{content}</button> : content}
+              <li key={`${chunk.chunk_id}-${index}`} id={`trace-source-${n}`} aria-current={isFocused ? 'true' : undefined} className={`px-4 py-3 transition-colors duration-150 ${isFocused ? 'border-l-4 border-fg-strong bg-selected ring-1 ring-inset ring-fg-strong/40' : 'border-l-4 border-transparent hover:bg-raised-hover'}`}>
+                <div className="mb-1 flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-fg">
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-raised px-1 font-mono text-2xs tabular-nums text-fg-muted">{n}</span>
+                    {documentId && onOpenDocument ? (
+                      <button type="button" title="Open in Sources" onClick={() => onOpenDocument(documentId, chunk.chunk_id)} className="min-w-0 text-left underline decoration-transparent underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-focus-ring"><SourceName chunk={chunk} /></button>
+                    ) : <SourceName chunk={chunk} />}
+                  </span>
+                  {(chunk.page != null || chunk.heading_path) && <span className="shrink-0 truncate font-mono text-2xs text-fg-muted">{chunk.page != null ? `p.${chunk.page}` : chunk.heading_path}</span>}
+                </div>
+                <button type="button" aria-expanded={isOpen} onClick={() => toggle(n)} className="block w-full text-left focus-visible:outline-2 focus-visible:outline-focus-ring">
+                  <p className={`whitespace-pre-wrap text-xs leading-5 text-fg-muted ${isOpen ? '' : 'line-clamp-3'}`}>{chunk.excerpt}</p>
+                  {citation && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <VerdictBadge verdict={citation.verdict ?? null} />
+                      <span className="font-mono text-2xs tabular-nums text-fg-muted">
+                        support {citation.p_supported != null ? citation.p_supported.toFixed(2) : '—'}
+                        {chunk.rerank_score != null && <> · rerank {chunk.rerank_score.toFixed(3)}</>}
+                      </span>
+                    </div>
+                  )}
+                </button>
               </li>
             )
           })}

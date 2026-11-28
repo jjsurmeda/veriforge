@@ -126,3 +126,19 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A region that stays dark in either theme (the login brand panel over its image). */
+.force-dark {
+  --bg-main: #171615;
+  --bg-sidebar: #1d1c1b;
+  --bg-surface: #1e1d1c;
+  --bg-raised: #242323;
+  --border: #292827;
+  --border-strong: #393837;
+  --fg: #e5e4e3;
+  --fg-strong: #d6d5d4;
+  --fg-muted: #a8a7a6;
+  --fg-subtle: #8c8b8b;
+  --on-strong: #171615;
+  color: var(--fg);
+}

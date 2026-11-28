@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { loginAuthLoginPost, startDemoAuthDemoPost } from '../../../generated/sdk.gen'
 import { setAccessToken } from '../../../lib/auth'
 import { AuthShell } from '../components/AuthShell'
-import { TourQuestionList } from '../components/TourQuestionList'
 
 interface ApiErrorBody { error_code?: string; message?: string }
 
@@ -99,7 +98,6 @@ export function LoginPage() {
           <PlayCircle size={16} strokeWidth={1.75} aria-hidden="true" />
           {demoBusy ? 'Starting the demo…' : 'Try the demo'}
         </button>
-        <TourQuestionList />
       </div>
     </AuthShell>
   )

@@ -154,13 +154,4 @@ describe('Try the demo', () => {
     // visitor out of the page they came to.
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy()
   })
-
-  it('lists what the demo shows, so a visitor knows before starting', () => {
-    renderPage()
-    // The tour is on the login page as well as in the demo chat, built from
-    // the same list, so the two cannot disagree.
-    expect(screen.getByText('What the demo shows')).toBeTruthy()
-    expect(screen.getByText('A cited answer.')).toBeTruthy()
-    expect(screen.getByText('An abstention.')).toBeTruthy()
-  })
 })

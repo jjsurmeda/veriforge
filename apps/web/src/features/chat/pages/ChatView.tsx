@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, Check, CircleX, MoreHorizontal, PanelLeft, PanelRight, Pencil, Pin, Trash2 } from 'lucide-react'
+import { ArrowDown, Check, CircleX, MoreHorizontal, PanelLeft, PanelRight, Pencil, Pin, Plus, Trash2 } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 
 import type { MessageOut } from '../../../generated/types.gen'
@@ -9,7 +9,7 @@ import { useRunStream } from '../hooks/useRunStream'
 import { useQuota } from '../hooks/useQuota'
 import { useUploadChatDocument } from '../../library/hooks/useDocuments'
 import { useDemoLimits } from '../../demo/hooks/useDemoLimits'
-import { useDeleteChat, usePatchChat } from '../hooks/useChatList'
+import { useCreateChat, useDeleteChat, usePatchChat } from '../hooks/useChatList'
 import { useChatRunStore } from '../store'
 import { ChatComposer, runOptions, type SendOptions } from '../components/ChatComposer'
 import { ChatSidebar } from '../components/ChatSidebar'
@@ -63,6 +63,7 @@ function isChatMissing(error: unknown): boolean {
 
 export function ChatView({ chatId }: { chatId: string }) {
   const navigate = useNavigate()
+  const createChat = useCreateChat()
   const chat = useChat(chatId)
   const messages = useMessages(chatId)
   const patchChat = usePatchChat()
@@ -73,6 +74,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   const upload = useUploadChatDocument(chatId)
   const demoLimits = useDemoLimits()
   const [viewerDocumentId, setViewerDocumentId] = useState<string | null>(null)
+  const [viewerChunkId, setViewerChunkId] = useState<string | null>(null)
   const [activeRunId, setActiveRunId] = useState<string | null>(null)
   const [traceRunId, setTraceRunId] = useState<string | null>(null)
   const [traceScrollSignal, setTraceScrollSignal] = useState(0)
@@ -189,6 +191,15 @@ export function ChatView({ chatId }: { chatId: string }) {
     setTraceScrollSignal((n) => n + 1)
   }
 
+  const showMetrics = (message: MessageOut) => {
+    if (!message.run_id) return
+    setRightPanelOpen(true)
+    setTraceTab('metrics')
+    setTraceRunId(message.run_id)
+    setSelectedMessageId(message.id)
+    setTraceScrollSignal((n) => n + 1)
+  }
+
   const openCitations = (sourceNumber?: number, messageId?: string) => {
     setRightPanelOpen(true)
     setTraceTab('citations')
@@ -196,10 +207,11 @@ export function ChatView({ chatId }: { chatId: string }) {
     if (messageId) setSelectedMessageId(messageId)
   }
 
-  const viewDocument = (documentId: string) => {
+  const viewDocument = (documentId: string, chunkId?: string) => {
     setRightPanelOpen(true)
     setTraceTab('sources')
     setViewerDocumentId(documentId)
+    setViewerChunkId(chunkId ?? null)
   }
 
   // Item 2: the decline message's link opens the Trace on the gate that
@@ -228,6 +240,34 @@ export function ChatView({ chatId }: { chatId: string }) {
     void navigate({ to: '/' })
   }
 
+  // Follow the conversation: a new question, a growing answer, a freshly opened
+  // chat all land at the bottom, unless the reader has scrolled up to re-read.
+  const stickToBottom = useRef(true)
+  const jumpToBottom = () => {
+    const element = threadScrollRef.current
+    if (element) element.scrollTop = element.scrollHeight
+  }
+  useEffect(() => {
+    stickToBottom.current = true
+  }, [chatId])
+  useEffect(() => {
+    if (optimisticQuestion) stickToBottom.current = true
+  }, [optimisticQuestion])
+  useEffect(() => {
+    if (!stickToBottom.current) return
+    const frame = requestAnimationFrame(jumpToBottom)
+    return () => cancelAnimationFrame(frame)
+  }, [chatId, messages.data?.length, optimisticQuestion, live?.text, live?.steps.length, live?.status, live?.suggestions.length, live?.hold])
+
+  // The typewriter keeps growing the answer after the last event, so follow the height itself.
+  useEffect(() => {
+    const content = threadScrollRef.current?.firstElementChild
+    if (!content || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => { if (stickToBottom.current) jumpToBottom() })
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [chatId, messages.isPending])
+
   const scrollToBottom = () => {
     threadScrollRef.current?.scrollTo({ top: threadScrollRef.current.scrollHeight, behavior: 'smooth' })
   }
@@ -248,6 +288,11 @@ export function ChatView({ chatId }: { chatId: string }) {
               ) : <h1 className="truncate text-sm font-medium text-fg-muted">{chat.data?.title ?? 'Conversation'}</h1>}
             </div>
             <div className="relative flex shrink-0 items-center gap-1">
+              {!threadEditing && (messages.data?.length ?? 0) > 0 && (
+                <button type="button" disabled={createChat.isPending} onClick={() => void createChat.mutateAsync().then((created) => navigate({ to: '/chat/$chatId', params: { chatId: created!.id } }))} className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs text-fg hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50 max-lg:h-11">
+                  <Plus size={14} strokeWidth={1.75} aria-hidden="true" /> New chat
+                </button>
+              )}
               {!threadEditing && <Menu><MenuTrigger asChild><button type="button" aria-label="Thread actions" className="icon-button size-8 max-lg:size-11"><MoreHorizontal size={17} strokeWidth={1.75} aria-hidden="true" /></button></MenuTrigger><MenuContent side="bottom" align="end" className="w-40"><MenuItemWithIcon onSelect={() => { setThreadTitleDraft(chat.data?.title ?? ''); setThreadEditing(true) }}><Pencil size={13} strokeWidth={1.75} aria-hidden="true" />Rename</MenuItemWithIcon><MenuItemWithIcon onSelect={() => void patchChat.mutateAsync({ chatId, patch: { pinned: !chat.data?.pinned } })}><Pin size={13} strokeWidth={1.75} aria-hidden="true" />{chat.data?.pinned ? 'Unpin' : 'Pin'}</MenuItemWithIcon><MenuItemWithIcon className="text-danger" onSelect={() => void deleteCurrentChat()}><Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />Delete</MenuItemWithIcon></MenuContent></Menu>}
               <button type="button" aria-label="Toggle workspace panel" aria-pressed={rightPanelOpen} onClick={() => setRightPanelOpen((value) => !value)} className="icon-button size-8 max-lg:size-11"><PanelRight size={17} strokeWidth={1.75} aria-hidden="true" /></button>
             </div>
@@ -275,7 +320,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               </div>
             )
           ) : <>
-            <div ref={threadScrollRef} onScroll={(event) => { const element = event.currentTarget; setShowScrollButton(element.scrollHeight - element.scrollTop - element.clientHeight > 160) }} className="min-h-0 flex-1 overflow-y-auto">
+            <div ref={threadScrollRef} onScroll={(event) => { const element = event.currentTarget; const away = element.scrollHeight - element.scrollTop - element.clientHeight; stickToBottom.current = away < 160; setShowScrollButton(away > 160) }} className="min-h-0 flex-1 overflow-y-auto">
               {messages.isPending && <div className="px-4 pt-4"><PanelNote>Reading this conversation…</PanelNote></div>}
               {/* Item 6: a failed history read used to render as a brand-new
                   empty thread, which reads as "your conversation is gone"
@@ -286,7 +331,7 @@ export function ChatView({ chatId }: { chatId: string }) {
                   <button type="button" onClick={() => void messages.refetch()} className="pressable rounded-lg border border-border/40 px-2 py-1 text-xs text-danger hover:bg-raised focus-visible:outline-2 focus-visible:outline-danger">Try again</button>
                 </p>
               )}
-              <MessageList messages={messages.data ?? []} live={live} optimisticQuestion={optimisticQuestion} loaded={!messages.isPending && !messages.isError} replay={replayedTrace} mayUse={{ web: demoMayWeb, deep: demoMayDeep }} onSuggestion={(question) => void onSend(question, runOptions(deep, web))} onAbstainAction={onAbstainAction} onOpenSources={openCitations} onSelectMessage={setSelectedMessageId} onShowSteps={showSteps} onShowGates={showGates} />
+              <MessageList messages={messages.data ?? []} live={live} optimisticQuestion={optimisticQuestion} loaded={!messages.isPending && !messages.isError} replay={replayedTrace} mayUse={{ web: demoMayWeb, deep: demoMayDeep }} onSuggestion={(question) => void onSend(question, runOptions(deep, web))} onAbstainAction={onAbstainAction} onOpenSources={openCitations} onSelectMessage={setSelectedMessageId} onShowSteps={showSteps} onShowMetrics={showMetrics} onShowGates={showGates} />
               {live?.status === 'failed' && live.error && <p role="alert" className="mx-auto flex max-w-[720px] items-start gap-2 px-4 pb-4 text-sm text-danger"><CircleX size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden="true" />{runFailureMessage(live.error, quota.data?.reset_at_5h)}</p>}
               {live?.status === 'connection_lost' && <div className="mx-auto max-w-[720px] px-4 pb-4"><button type="button" onClick={resume} className="pressable rounded-lg border border-border/40 px-3 py-1.5 text-sm text-danger hover:bg-raised focus-visible:outline-2 focus-visible:outline-danger">Connection lost — resume</button></div>}
             </div>
@@ -294,7 +339,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             <ChatComposer chatId={chatId} streaming={streaming} modelId={chat.data?.model_id ?? null} quota={quota.data} error={sendError} emptyThread={!messages.isPending && !messages.isError && (messages.data ?? []).length === 0} deep={deep} web={web} onFiles={(files) => void onFiles(files)} onModelChange={(modelId) => void patchChat.mutateAsync({ chatId, patch: { model_id: modelId } })} allowDeep={demoLimits.data?.allow_deep ?? true} allowWeb={demoLimits.data?.allow_web ?? true} onToggleDeep={setDeep} onToggleWeb={setWeb} onSend={(message, options) => void onSend(message, options)} onStop={() => activeRunId && cancelRun.mutate(activeRunId)} />
           </>}
         </main>
-        <TracePanel steps={trace?.steps ?? []} decisions={trace?.decisions ?? []} thinking={trace?.thinking ?? ''} streaming={trace?.streaming ?? false} chunks={trace?.chunks ?? []} metrics={trace?.metrics ?? null} hold={trace?.hold ?? false} query={lastQuestion} chatId={chatId} viewerDocumentId={viewerDocumentId} open={rightPanelOpen} expanded={rightPanelExpanded} activeTab={traceTab} focusSource={focusSource} selectedMessage={selectedMessage} onOpenChange={setRightPanelOpen} onExpandedChange={setRightPanelExpanded} onTabChange={setTraceTab} onViewDocument={viewDocument} onCloseViewer={() => setViewerDocumentId(null)} scrollToTopSignal={traceScrollSignal} traceStatus={trace?.status ?? null} onRetryTrace={shownRunId !== activeRunId ? undefined : resume} started={trace?.started ?? null} failure={trace?.status === 'failed' && trace.error ? runFailureMessage(trace.error, quota.data?.reset_at_5h) : null} />
+        <TracePanel steps={trace?.steps ?? []} decisions={trace?.decisions ?? []} thinking={trace?.thinking ?? ''} streaming={trace?.streaming ?? false} chunks={trace?.chunks ?? []} metrics={trace?.metrics ?? null} hold={trace?.hold ?? false} query={lastQuestion} chatId={chatId} viewerDocumentId={viewerDocumentId} viewerChunkId={viewerChunkId} open={rightPanelOpen} expanded={rightPanelExpanded} activeTab={traceTab} focusSource={focusSource} selectedMessage={selectedMessage} onOpenChange={setRightPanelOpen} onExpandedChange={setRightPanelExpanded} onTabChange={setTraceTab} onViewDocument={viewDocument} onCloseViewer={() => setViewerDocumentId(null)} scrollToTopSignal={traceScrollSignal} traceStatus={trace?.status ?? null} onRetryTrace={shownRunId !== activeRunId ? undefined : resume} started={trace?.started ?? null} failure={trace?.status === 'failed' && trace.error ? runFailureMessage(trace.error, quota.data?.reset_at_5h) : null} />
       </div>
     </div>
   )

@@ -132,6 +132,7 @@ export const useChatRunStore = create<ChatRunStore>()((set) => ({
           // resurrect what the trace dropped.
           next.status = 'streaming'
           next.text = event.text
+          next.hold = false
           break
         case 'answer.hold':
           next.hold = true
@@ -144,6 +145,7 @@ export const useChatRunStore = create<ChatRunStore>()((set) => ({
           break
         case 'revision':
           next.revision = event
+          next.hold = false
           break
         case 'suggestions':
           next.suggestions = event.questions ?? []
@@ -155,14 +157,17 @@ export const useChatRunStore = create<ChatRunStore>()((set) => ({
           break
         case 'run.completed':
           next.status = 'completed'
+          next.hold = false
           next.messageId = event.message_id
           break
         case 'run.cancelled':
           next.status = 'cancelled'
+          next.hold = false
           next.messageId = event.message_id
           break
         case 'run.failed':
           next.status = 'failed'
+          next.hold = false
           next.error = event.error_code
           break
       }

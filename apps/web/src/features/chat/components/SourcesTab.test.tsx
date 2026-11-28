@@ -145,7 +145,6 @@ describe('SourcesTab', () => {
     libraryFail = true
     renderTab()
 
-    fireEvent.click(await screen.findByRole('button', { expanded: false, name: /Shared library/ }))
 
     expect(await screen.findByText('The Shared library could not be read.')).toBeTruthy()
     expect(screen.queryByText('The Shared library is empty.')).toBeNull()
@@ -154,7 +153,6 @@ describe('SourcesTab', () => {
   it('a genuinely empty library still gets the empty state', async () => {
     renderTab()
 
-    fireEvent.click(await screen.findByRole('button', { expanded: false, name: /Shared library/ }))
 
     expect(await screen.findByText('The Shared library is empty.')).toBeTruthy()
   })

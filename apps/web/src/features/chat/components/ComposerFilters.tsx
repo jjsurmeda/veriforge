@@ -101,11 +101,11 @@ export function ComposerFilters({ chatId, value, onChange, disabled }: Props) {
           </select>
         </div>
         <fieldset>
-          <legend className={labelClass}>Documents</legend>
+          <legend className={labelClass}>Documents ({documents.length})</legend>
           {documents.length === 0 ? (
             <p className="text-xs text-fg-muted">No documents yet.</p>
           ) : (
-            <div className="max-h-32 space-y-0.5 overflow-y-auto">
+            <div className="max-h-44 space-y-0.5 overflow-y-auto pr-1">
               {documents.map((doc) => (
                 <label key={doc.id} className="flex min-h-8 items-center gap-2 rounded-md px-1 text-xs text-fg hover:bg-raised-hover max-lg:min-h-11">
                   <input type="checkbox" checked={value.document_ids?.includes(doc.id) ?? false} onChange={() => set({ document_ids: toggle(value.document_ids, doc.id) })} />

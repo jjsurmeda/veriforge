@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ChevronRight,
@@ -8,8 +8,7 @@ import {
   MoreHorizontal,
   Plus,
   RotateCcw,
-  Trash2,
-} from 'lucide-react'
+  Trash2, Globe2 } from 'lucide-react'
 
 import type { DocumentOut, LibraryDocumentOut } from '../../../generated/types.gen'
 import { DocumentViewer } from '../../library/components/DocumentViewer'
@@ -24,6 +23,8 @@ import {
   useReindexDocument,
   useUploadChatDocument,
 } from '../../library/hooks/useDocuments'
+import { useMessages } from '../hooks/useChat'
+import { SourceLink } from '../../trace/components/SourceLink'
 import { IconButton } from '../../../components/ui/IconButton'
 import { PanelEmpty } from '../../../components/ui/PanelEmpty'
 import { PanelError } from '../../../components/ui/PanelError'
@@ -41,6 +42,7 @@ import {
 interface Props {
   chatId: string | null
   viewerDocumentId: string | null
+  viewerChunkId?: string | null
   onViewDocument: (documentId: string) => void
   onCloseViewer: () => void
 }
@@ -134,7 +136,7 @@ function SharedRow({
   onView: (documentId: string) => void
   onRetry: () => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   return (
     <li className="border-t border-border">
       <button
@@ -203,8 +205,21 @@ function SharedRow({
   )
 }
 
-export function SourcesTab({ chatId, viewerDocumentId, onViewDocument, onCloseViewer }: Props) {
+export function SourcesTab({ chatId, viewerDocumentId, viewerChunkId, onViewDocument, onCloseViewer }: Props) {
   const chat = useChatDocuments(chatId)
+  const messages = useMessages(chatId)
+  // Web results are chat-scoped chunks, not uploaded documents, so the document
+  // list never has them. What the chat has actually used from the web is in its
+  // answers' citations.
+  const webSources = useMemo(() => {
+    const byUrl = new Map<string, { url: string; title: string; excerpt: string | null }>()
+    for (const message of messages.data ?? []) {
+      for (const citation of message.citations ?? []) {
+        if (citation.url && !byUrl.has(citation.url)) byUrl.set(citation.url, { url: citation.url, title: citation.document_name ?? citation.url, excerpt: citation.excerpt ?? null })
+      }
+    }
+    return [...byUrl.values()]
+  }, [messages.data])
   const library = useLibrary()
   const upload = useUploadChatDocument(chatId)
   const remove = useDeleteDocument()
@@ -253,6 +268,7 @@ export function SourcesTab({ chatId, viewerDocumentId, onViewDocument, onCloseVi
         document={viewer}
         chunks={viewerChunks.data ?? []}
         chunksState={viewerChunkState}
+        focusChunkId={viewerChunkId}
         onRetryChunks={() => void viewerChunks.refetch()}
         backLabel="Sources"
         readOnly={shared.some((entry) => entry.id === viewer.id)}
@@ -315,6 +331,7 @@ export function SourcesTab({ chatId, viewerDocumentId, onViewDocument, onCloseVi
             }
           />
         ) : documents.length === 0 ? (
+          <div className={`flex items-center justify-center ${webSources.length === 0 ? 'min-h-full' : ''}`}>
           <PanelEmpty
             title={chatId === null ? 'No chat to add sources to yet.' : 'Add sources to this chat.'}
             hint={
@@ -339,6 +356,7 @@ export function SourcesTab({ chatId, viewerDocumentId, onViewDocument, onCloseVi
               </button>
             }
           />
+          </div>
         ) : (
           <>
             <ul className="divide-y divide-border">
@@ -368,9 +386,23 @@ export function SourcesTab({ chatId, viewerDocumentId, onViewDocument, onCloseVi
             </button>
           </>
         )}
+        {webSources.length > 0 && (
+          <section aria-labelledby="web-sources-heading" className="mt-4 border-t border-border pt-3">
+            <h3 id="web-sources-heading" className="mb-1 flex items-center gap-1.5 text-2xs font-medium uppercase tracking-[0.1em] text-fg-subtle"><Globe2 size={12} strokeWidth={1.75} aria-hidden="true" /> From the web ({webSources.length})</h3>
+            <ul className="divide-y divide-border">
+              {webSources.map((source) => (
+                <li key={source.url} className="py-2">
+                  <p className="truncate text-xs font-medium text-fg">{source.title}</p>
+                  <SourceLink url={source.url} />
+                  {source.excerpt && <p className="mt-0.5 line-clamp-2 text-2xs leading-4 text-fg-muted">{source.excerpt}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
-      <ul className="shrink-0">
+      <ul className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border">
         <SharedRow
           documents={shared}
           state={libraryState}

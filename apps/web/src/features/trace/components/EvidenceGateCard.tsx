@@ -2,6 +2,7 @@ import { AlertTriangle, Check, Info, ShieldCheck, X } from 'lucide-react'
 
 import type { Decision } from '../../../generated/types.gen'
 import { evidenceGates, type EvidenceGate, type GateState } from '../evidenceGates'
+import { CountUp, useGrow } from '../../chat/animate'
 import { EngineBadge } from './DecisionTimeline'
 
 /** design-system.md §2: a status colour may be a 6px dot or a text label, never
@@ -21,6 +22,7 @@ const TONE_CLASS: Record<EvidenceGate['tone'], string> = {
 }
 
 function GateRow({ gate }: { gate: EvidenceGate }) {
+  const grown = useGrow()
   const value = gate.value ?? 0
   const width = Math.max(0, Math.min(100, value * 100))
   const mark = gate.threshold === null ? null : Math.max(0, Math.min(100, gate.threshold * 100))
@@ -49,7 +51,7 @@ function GateRow({ gate }: { gate: EvidenceGate }) {
           aria-valuemax={1}
           aria-valuenow={value}
         >
-          <div className="h-full rounded-full bg-fg-strong" style={{ width: `${width}%` }} />
+          <div className="h-full rounded-full bg-fg-strong transition-[width] duration-700 ease-out motion-reduce:transition-none" style={{ width: grown ? `${width}%` : '0%' }} />
           {mark !== null && (
             <span
               className="absolute -top-1 bottom-[-4px] border-l-2 border-border"
@@ -58,7 +60,7 @@ function GateRow({ gate }: { gate: EvidenceGate }) {
             />
           )}
         </div>
-        <span className="w-9 text-right font-mono text-2xs tabular-nums text-fg">{value.toFixed(2)}</span>
+        <span className="w-9 text-right font-mono text-2xs tabular-nums text-fg"><CountUp value={value} digits={2} /></span>
         {gate.threshold !== null && (
           <span className="w-12 text-right font-mono text-2xs tabular-nums text-fg-muted">
             vs {gate.threshold.toFixed(2)}
