@@ -11,12 +11,14 @@ resolve are listed, not guessed.
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from config import get_settings
 from evals import attribution
 
 KEEP = (
@@ -42,6 +44,10 @@ async def main() -> None:
     parser.add_argument("log", type=Path)
     parser.add_argument("--attempts", type=int, default=10)
     args = parser.parse_args()
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        key = get_settings().openrouter_api_key
+        if key:
+            os.environ["OPENROUTER_API_KEY"] = key
     attribution.STATS_ATTEMPTS = args.attempts
     ids = sorted(
         {

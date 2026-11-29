@@ -339,18 +339,18 @@ Instead of sending dozens of slow, expensive LLM-as-a-judge calls per query, Ver
 - **Shadow sampling** (2% default) to continuously measure agreement between the decision model and the LLM judge
 - **Per-engine calibrated thresholds**
 
-### Jev vs. LLM Judge (`gpt-4o-mini`)
+### Jev vs. LLM Judges (`openai/gpt-6-luna` & `gpt-4o-mini`)
 
-| Metric | Jev (`typesafe/jev-1.13`) | LLM Judge (`gpt-4o-mini`, uncalibrated) | Difference |
+| Metric | Jev (`typesafe/jev-1.13`) | LLM Judge (`openai/gpt-6-luna`, 373-batch replay) | LLM Judge (`gpt-4o-mini`, uncalibrated) |
 | --- | :---: | :---: | :---: |
-| **Books Acceptance (56 items)** | **56 / 56** (53/56 draw 2) | 40 / 56 (11 false abstentions) | +16 items |
-| **p50 Batch Latency (in-flight)** | **~0.5 s** (rerank 0.79 s) | 1.6 – 11.8 s (rerank 95 s) | **3x – 121x faster** |
-| **Exact Cost / 1k Decisions** | **$0.026** | $0.180 | **6.9x cheaper** |
-| **Exact Cost / Run** | **$0.0039** | $0.0272 | **7.0x cheaper** |
+| **Books Acceptance (56 items)** | **56 / 56** (53/56 draw 2) | *not run end-to-end* (27/27 gold kept) | 40 / 56 (11 false abstentions) |
+| **p50 Batch Latency** | **~0.5 s** (rerank 0.88 s) | 2.8 s (rerank **26.5 s**, p95 47.0 s) — **5.4x–30x slower** | 1.6 – 11.8 s (rerank 95 s) — **3x–121x slower** |
+| **Exact Cost / 1k Decisions** | **$0.026 – $0.027** | **$0.089** — **3.3x more expensive** | $0.180 — **6.9x more expensive** |
+| **Exact Cost / Run** | **$0.0039** | *373-batch total: $0.678 vs $0.208 Jev* | $0.0272 — **7.0x more expensive** |
 
 ### Native Decision-Model Candidate Comparison (373 Captured Batches)
 
-All candidates were replayed on the exact same 373 captured `(state, questions)` batches from the 28-item books subset with 100% resolved OpenRouter generation costs (thresholds calibrated on `jev-1.13`; full per-area tables in [`docs/benchmarks/decision-layer.md`](docs/benchmarks/decision-layer.md#6-decision-api-candidates-text-decisions-vs-jev)):
+All candidates (plus `openai/gpt-6-luna` via `FallbackEngine` for direct comparison) were replayed on the exact same 373 captured `(state, questions)` batches from the 28-item books subset with 100% resolved OpenRouter generation costs (thresholds calibrated on `jev-1.13`; full per-area tables in [`docs/benchmarks/decision-layer.md`](docs/benchmarks/decision-layer.md#6-decision-api-candidates-text-decisions-vs-jev)):
 
 | Decision Model | Batches Succeeded | p50 Batch Latency | Cost / 1k Decisions | Agreement w/ `jev-1.13` | Gold Passages Kept |
 | --- | :---: | :---: | :---: | :---: | :---: |
@@ -359,6 +359,7 @@ All candidates were replayed on the exact same 373 captured `(state, questions)`
 | **`microsoft/microsoft-decision-1`** | 371 / 373 *(2 >64k cap)* | 713 ms | **$0.025** | 91% | 26 / 27 (96%) |
 | **`google/gemini-decision-1`** | 370 / 373 *(3 region 400)* | 598 ms | $0.061 | 94% | 27 / 27 (100%) |
 | **`openai/gpt-6-luna-decisions`** | 373 / 373 | 830 ms | $0.067 | 91% | 27 / 27 (100%) |
+| **`openai/gpt-6-luna`** *(LLM judge)* | 373 / 373 | 2,807 ms *(rerank 26.5 s)* | $0.089 | 89% | 27 / 27 (100%) |
 | **`cloudflare/clef`** | 318 / 373 *(55 >64-q cap)* | 1,002 ms | $0.129 | 83% | 10 / 10 (100%) |
 
 > **Full benchmark reports:** [`docs/benchmarks/decision-layer.md`](docs/benchmarks/decision-layer.md) · [`docs/benchmarks/rerankers.md`](docs/benchmarks/rerankers.md) · [`docs/benchmarks/results.md`](docs/benchmarks/results.md) · Also viewable live inside the app under **Admin → Benchmarks**.
@@ -372,6 +373,7 @@ All decision-layer costs below are **exact USD** from resolved OpenRouter genera
 | Component | Measured Cost | Notes |
 | --- | --- | --- |
 | **Decision layer (Jev `jev-1.13` / `jev-1.14`)** | **$0.026–$0.027 / 1k decisions** (**$0.0039 / run**) | Covers ingress, rerank, sanitize, conflict, entity guard, `IsUse`, output guard, and claim verdicts |
+| **Decision layer (LLM judge `openai/gpt-6-luna`)** | $0.089 / 1k decisions ($0.678 vs $0.208 Jev on 373 batches) | **3.3x** more expensive than Jev (and **30x** slower on rerank) |
 | **Decision layer (LLM judge `gpt-4o-mini`)** | $0.180 / 1k decisions ($0.0272 / run) | **6.9x–7.0x** more expensive than Jev for the same decision workload |
 | **Reranking alone (Jev vs Cohere)** | **$1.16 / 1k queries** (Jev) vs $2.00 / 1k (Cohere list) | Jev also achieved higher Recall@8 (0.939 vs 0.788) on identical pools |
 | **Generator (`DeepSeek V4 Pro`)** | OpenRouter list price ($0.955 / $1.911 per 1M tokens) | Billed-rate audit over 53 calls averaged `0.98x` list price (single runs vary `0.77x–1.12x` with provider routing; [ADR-007](docs/adr/ADR-007.md)) |

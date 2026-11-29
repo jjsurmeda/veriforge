@@ -27,6 +27,7 @@ import argparse
 import asyncio
 import contextvars
 import json
+import os
 import sys
 import time
 import uuid
@@ -40,8 +41,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pydantic import TypeAdapter
 
 from config import get_settings
+from decisions import fallback as fallback_mod
 from decisions import jev as jev_mod
+from decisions.fallback import FallbackEngine
 from decisions.jev import JevClient, _question_spec, _state_to_text, _truncate_state
+from providers import llm as llm_mod
 from retrieval.context import count_tokens
 from schemas.decisions import Answer, Question
 from scripts.shadow_analyze import AREA, area_of, pct, rerank_score
@@ -242,29 +246,73 @@ async def replay(
     *,
     model: str,
     out: Path,
+    engine: str = "jev",
     concurrency: int = 4,
     timeout_s: float = 120.0,
     decide: Callable[..., Awaitable[dict[str, Answer]]] | None = None,
 ) -> None:
-    """Send every payload to `model` through `JevClient.decide`, one record per call.
+    """Send every payload to `model` through `JevClient.decide` or `FallbackEngine.decide`.
 
     Only the model and the HTTP timeout differ from the product's settings:
     the 2 s product timeout would turn a slow answer into a failure and hide
     its latency, so the measurement waits up to `timeout_s`. `decide` is the
-    seam the tests fake; by default it is a real `JevClient.decide` bound to
-    settings with `jev_model=model`.
+    seam the tests fake; by default it is a real `JevClient.decide` (or
+    `FallbackEngine.decide` when `engine="fallback"`).
     """
     global _OUT
     _OUT = out
+    litellm_model = model if model.startswith("openrouter/") else f"openrouter/{model}"
     settings = get_settings().model_copy(
-        update={"jev_model": model, "jev_timeout_ms": int(timeout_s * 1000)}
+        update={
+            "jev_model": model,
+            "jev_timeout_ms": int(timeout_s * 1000),
+            "fallback_model": litellm_model,
+            "llm_fallback_model": litellm_model,
+            "llm_timeout_seconds": timeout_s,
+            "llm_concurrency_per_model": max(concurrency, 4),
+        }
     )
-    real_get_settings = vars(jev_mod)["get_settings"]
+    real_jev_settings = vars(jev_mod)["get_settings"]
+    real_fallback_settings = vars(fallback_mod)["get_settings"]
+    real_llm_settings = vars(llm_mod)["get_settings"]
     real_sink = jev_mod.generation_id_sink
+    real_acompletion = llm_mod.litellm.acompletion
+
     if decide is None:
-        vars(jev_mod)["get_settings"] = lambda: settings
-        jev_mod.generation_id_sink = _sink
-        decide = JevClient().decide
+        if engine == "fallback":
+            if settings.openrouter_api_key and not os.environ.get("OPENROUTER_API_KEY"):
+                os.environ["OPENROUTER_API_KEY"] = settings.openrouter_api_key
+            vars(fallback_mod)["get_settings"] = lambda: settings
+            vars(llm_mod)["get_settings"] = lambda: settings
+
+            async def _wrapped_acompletion(**kwargs: Any) -> Any:
+                started_llm = time.monotonic()
+                response = await real_acompletion(**kwargs)
+                headers = getattr(response, "_response_headers", None) or {}
+                gen_id = headers.get("x-generation-id") or getattr(response, "id", None)
+                usage = getattr(response, "usage", None)
+                hidden = getattr(response, "_hidden_params", None) or {}
+                _emit(
+                    {
+                        "type": "gen",
+                        "source": "litellm",
+                        "id": gen_id,
+                        "model": str(kwargs.get("model", "")),
+                        "call": CALL.get(),
+                        "open_ms": round((time.monotonic() - started_llm) * 1000),
+                        "usage": usage.model_dump() if usage is not None else None,
+                        "response_cost": hidden.get("response_cost"),
+                        "ts": time.time(),
+                    }
+                )
+                return response
+
+            llm_mod.litellm.acompletion = _wrapped_acompletion
+            decide = FallbackEngine().decide
+        else:
+            vars(jev_mod)["get_settings"] = lambda: settings
+            jev_mod.generation_id_sink = _sink
+            decide = JevClient().decide
     gate = asyncio.Semaphore(concurrency)
 
     async def one(p: dict[str, Any]) -> None:
@@ -302,8 +350,11 @@ async def replay(
     try:
         await asyncio.gather(*(one(p) for p in payloads))
     finally:
-        vars(jev_mod)["get_settings"] = real_get_settings
+        vars(jev_mod)["get_settings"] = real_jev_settings
+        vars(fallback_mod)["get_settings"] = real_fallback_settings
+        vars(llm_mod)["get_settings"] = real_llm_settings
         jev_mod.generation_id_sink = real_sink
+        llm_mod.litellm.acompletion = real_acompletion
 
 
 def _fmt(v: float | None, nd: int = 0) -> str:
@@ -336,8 +387,10 @@ async def _main() -> None:
     rp.add_argument("--capture", type=Path, required=True)
     rp.add_argument("--model", required=True)
     rp.add_argument("--out", type=Path, required=True)
+    rp.add_argument("--engine", choices=("jev", "fallback"), default="jev")
     rp.add_argument("--limit", type=int, default=0, help="first N payloads (0 = all)")
     rp.add_argument("--concurrency", type=int, default=4)
+    rp.add_argument("--timeout", type=float, default=120.0)
     tp = sub.add_parser("table")
     tp.add_argument("--capture", type=Path, required=True)
     tp.add_argument("--run", type=Path, required=True)
@@ -346,7 +399,14 @@ async def _main() -> None:
         payloads = pair_payloads(load_log(args.capture))
         if args.limit:
             payloads = payloads[: args.limit]
-        await replay(payloads, model=args.model, out=args.out, concurrency=args.concurrency)
+        await replay(
+            payloads,
+            model=args.model,
+            out=args.out,
+            engine=args.engine,
+            concurrency=args.concurrency,
+            timeout_s=args.timeout,
+        )
         return
     capture = load_log(args.capture)
     run = load_log(args.run)

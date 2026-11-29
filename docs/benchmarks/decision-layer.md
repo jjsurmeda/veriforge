@@ -316,6 +316,22 @@ Run: same 373 captured batches from 28 of the 56 books items (captured 2026-10-2
 | claim_verdict (exact label) | 566 | 621 | 1.1x | 0.057 | 0.123 | 2.2x | 314/374 (84%) | n/a (no ground truth) |
 | all batches | 523 | 598 | 1.1x | 0.027 | 0.061 | 2.3x | 7123/7591 (94%) | n/a (no ground truth) |
 
+### Jev (`typesafe/jev-1.13`) vs `openai/gpt-6-luna` (LLM judge via `FallbackEngine`)
+
+Run: same 373 captured batches from 28 of the 56 books items (captured 2026-10-27 at `f388d91`, replayed alone 2026-11-29 via `decision_bench.py replay --engine fallback --timeout 300`, concurrency 4, `reasoning={"enabled": False}`). Provider: `OpenAI` (`openai/gpt-6-luna-20260922`, `0` reasoning tokens across all calls). 373 of 373 batches succeeded ($0.6783 total across 380 resolved generation records vs $0.2080 for Jev; 1 79-question rerank batch required automatic batch splitting by `FallbackEngine`). Overall p95 latency was 30.0 s (max 106.3 s); rerank p95 was 47.0 s. On benign `chunk_injection` passages, `openai/gpt-6-luna` raised 12 flags at the 0.85 threshold where Jev raised 0.
+
+| Area | Jev p50 ms | Judge p50 ms | Speed ratio | Jev $ / 1k decisions | Judge $ / 1k decisions | Cost ratio | Agreement at shipped thresholds | Accuracy: gold passages kept (secondary) |
+|---|---|---|---|---|---|---|---|---|
+| rerank (per passage, floor 0.455) | 882 | 26,529 | 30.1x | 0.029 | 0.090 | 3.1x | 4926/5457 (90%) | 27/27 (Jev 27/27) |
+| ingress / complexity (9 decisions per batch) | 495 | 3,304 | 6.7x | 0.006 | 0.038 | 6.3x | 374/468 (80%) | n/a (no ground truth) |
+| chunk_injection (sanitize, 0.85) | 497 | 2,164 | 4.4x | 0.015 | 0.060 | 4.0x | 458/470 (97%, 12 benign FPs) | n/a (no ground truth) |
+| evidence: conflict (0.60) and entity (0.5) | 511 | 3,257 | 6.4x | 0.016 | 0.065 | 4.1x | 626/774 (81%) | n/a (no ground truth) |
+| IsUse (0.47) | 533 | 1,204 | 2.3x | 0.218 | 0.610 | 2.8x | 25/29 (86%) | n/a (no ground truth) |
+| prose_decline (0.70) | 476 | 1,133 | 2.4x | 0.026 | 0.063 | 2.4x | 25/25 (100%) | n/a (no ground truth) |
+| output_guard (secrets 0.60, toxicity 0.85) | 485 | 1,178 | 2.4x | 0.016 | 0.046 | 2.9x | 50/50 (100%, benign input) | n/a (no ground truth) |
+| claim_verdict (exact label) | 566 | 4,038 | 7.1x | 0.057 | 0.184 | 3.2x | 305/374 (82%) | n/a (no ground truth) |
+| all batches | 523 | 2,807 | 5.4x | 0.027 | 0.089 | 3.3x | 6789/7647 (89%) | n/a (no ground truth) |
+
 ### Secondary: rerank accuracy against gold passages
 
 Agreement with Jev measures closeness to Jev, not correctness. The only decision with ground truth
@@ -331,6 +347,7 @@ evidence floor, over the batches both Jev and the candidate answered ($0, offlin
 | `cloudflare/clef` | 6 | 10 | 10 (100%) | 10 (100%) |
 | `typesafe/jev-1.14` | 15 | 27 | 27 (100%) | 27 (100%) |
 | `google/gemini-decision-1` | 15 | 27 | 27 (100%) | 27 (100%) |
+| `openai/gpt-6-luna` *(LLM judge)* | 15 | 27 | 27 (100%) | 27 (100%) |
 
 Read this as "none of them loses the answer passage on this sample", not as a ranking. Only 17 of
 the 76 rerank batches matched an item with gold quotes and 15 had a gold passage both sides
@@ -351,4 +368,4 @@ version of these tables divided by all batches, which understated clef's rerank 
 
 About $1.69 on the shadow measurement (pilot $0.11, a killed start $0.068, main run
 $1.257, rerank step about $0.252, all from generation records), about $3.3 to $3.5 on the
-fallback_only books run (estimate), about $1.71 on the Flash probe (estimate), and $1.8686 on round 1 of the decision-API candidate benchmark ($0.0001 smoke tests, $0.7718 28-item capture including $0.2080 Jev decisions, $0.1854 `microsoft/microsoft-decision-1`, $0.5129 `openai/gpt-6-luna-decisions`, $0.3984 `cloudflare/clef`, all from resolved OpenRouter generation records), plus $0.6730 on round 2 reusing the same capture ($0.2080 `typesafe/jev-1.14`, $0.4650 `google/gemini-decision-1`, 100% resolved generation records).
+fallback_only books run (estimate), about $1.71 on the Flash probe (estimate), and $1.8686 on round 1 of the decision-API candidate benchmark ($0.0001 smoke tests, $0.7718 28-item capture including $0.2080 Jev decisions, $0.1854 `microsoft/microsoft-decision-1`, $0.5129 `openai/gpt-6-luna-decisions`, $0.3984 `cloudflare/clef`, all from resolved OpenRouter generation records), plus $0.6730 on round 2 reusing the same capture ($0.2080 `typesafe/jev-1.14`, $0.4650 `google/gemini-decision-1`, 100% resolved generation records), plus $0.6793 on the `openai/gpt-6-luna` LLM-judge replay reusing the same capture ($0.0010 3-batch smoke test + $0.6783 across 380 resolved generation records).
