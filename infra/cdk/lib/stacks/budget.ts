@@ -65,7 +65,7 @@ export class BudgetStack extends Stack {
       notificationsWithSubscribers: [
         {
           notification: {
-            notificationType: 'ACTUAL_AND_FORECASTED',
+            notificationType: 'FORECASTED',
             comparisonOperator: 'GREATER_THAN',
             // 80% of the 20. The forecast is what catches a runaway before the
             // money is spent; 100% would be too late to be useful.
@@ -73,6 +73,15 @@ export class BudgetStack extends Stack {
             thresholdType: 'PERCENTAGE',
           },
           // From a stack parameter, never a literal in this file.
+          subscribers: [{ address: alarmEmail, subscriptionType: 'EMAIL' }],
+        },
+        {
+          notification: {
+            notificationType: 'ACTUAL',
+            comparisonOperator: 'GREATER_THAN',
+            threshold: 80,
+            thresholdType: 'PERCENTAGE',
+          },
           subscribers: [{ address: alarmEmail, subscriptionType: 'EMAIL' }],
         },
       ],

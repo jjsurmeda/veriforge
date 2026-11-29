@@ -4,6 +4,8 @@
 #   ./up.sh              deploy everything
 #   ./up.sh --plan       cdk diff + the dry run, and stop
 #   ./up.sh --restore    deploy, then restore the last dump (no re-embedding)
+#   ./up.sh --seed       after /healthz, run idempotent seed_models + seed_demo (and seed_admin if ADMIN_EMAIL/ADMIN_PASSWORD are set)
+#   ./up.sh --skip-build reuse already-pushed ECR images for the current commit
 #   ./up.sh --dry-run    print every command, call no AWS API
 #
 # Secrets: read from infra/.env (mode 600, git-ignored) and never printed.
@@ -33,11 +35,15 @@ ENV_EXAMPLE="$INFRA_DIR/.env.example"
 DRY_RUN=0
 PLAN=0
 RESTORE=0
+SKIP_BUILD=0
+SEED=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --plan) PLAN=1 ;;
     --restore) RESTORE=1 ;;
+    --skip-build) SKIP_BUILD=1 ;;
+    --seed) SEED=1 ;;
     -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
@@ -171,36 +177,45 @@ if [ "$DRY_RUN" -eq 1 ]; then
   WEB_REPO="000000000000.dkr.ecr.$REGION.amazonaws.com/veriforge-beta-web"
   BACKUP_BUCKET="veriforge-beta-backups-dry-run"
 else
-  API_REPO="$(aws ecr describe-repositories --region "$REGION" \
-    --query 'repositories[?repositoryName==\`veriforge-beta-api\`].repositoryUri' --output text)"
-  WEB_REPO="$(aws ecr describe-repositories --region "$REGION" \
-    --query 'repositories[?repositoryName==\`veriforge-beta-web\`].repositoryUri' --output text)"
+  API_REPO="$(aws cloudformation describe-stacks --region "$REGION" \
+    --stack-name "$STACK_PERSIST" \
+    --query "Stacks[0].Outputs[?OutputKey=='ApiRepositoryUri'].OutputValue" --output text)"
+  WEB_REPO="$(aws cloudformation describe-stacks --region "$REGION" \
+    --stack-name "$STACK_PERSIST" \
+    --query "Stacks[0].Outputs[?OutputKey=='WebRepositoryUri'].OutputValue" --output text)"
   BACKUP_BUCKET="$(aws cloudformation describe-stacks --region "$REGION" \
     --stack-name "$STACK_PERSIST" \
     --query "Stacks[0].Outputs[?OutputKey=='BackupsBucketName'].OutputValue" --output text)"
-  [ -n "$BACKUP_BUCKET" ] || die "could not read the backups bucket name from $STACK_PERSIST"
+  [ -n "$API_REPO" ] || die "could not read ApiRepositoryUri from $STACK_PERSIST"
+  [ -n "$WEB_REPO" ] || die "could not read WebRepositoryUri from $STACK_PERSIST"
+  [ -n "$BACKUP_BUCKET" ] || die "could not read BackupsBucketName from $STACK_PERSIST"
 fi
 
 # --------------------------------------------------------------- images ----
 
 step "building and pushing images tagged $IMAGE_TAG"
-if [ "$DRY_RUN" -eq 1 ]; then
-  say "  would run: make image-build"
-else
-  make image-build
-fi
 API_IMAGE="$API_REPO:$IMAGE_TAG"
 WEB_IMAGE="$WEB_REPO:$IMAGE_TAG"
 
-if [ "$DRY_RUN" -eq 1 ]; then
-  printf '  would run: docker tag %s %s && docker push\n' "$API_LOCAL" "$API_IMAGE"
-  printf '  would run: docker tag %s %s && docker push\n' "$WEB_LOCAL" "$WEB_IMAGE"
+if [ "$SKIP_BUILD" -eq 1 ]; then
+  say "    --skip-build set; reusing already-pushed images $API_IMAGE and $WEB_IMAGE"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    aws s3 cp compose.prod.yaml "s3://$BACKUP_BUCKET/compose/compose.prod.yaml" --region "$REGION"
+  fi
+elif [ "$DRY_RUN" -eq 1 ]; then
+  say "  would run: make image-build"
+  say "  would run: aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+  printf '  would run: docker tag %s %s && docker push %s\n' "$API_LOCAL" "$API_IMAGE" "$API_IMAGE"
+  printf '  would run: docker tag %s %s && docker push %s\n' "$WEB_LOCAL" "$WEB_IMAGE" "$WEB_IMAGE"
   say "  would run: aws s3 cp compose.prod.yaml s3://$BACKUP_BUCKET/compose/compose.prod.yaml"
 else
-  for pair in "$API_LOCAL:$API_IMAGE" "$WEB_LOCAL:$WEB_IMAGE"; do
-    docker tag "${pair%%:*}:${pair##*:}" "${pair}"
-    docker push "${pair}"
-  done
+  make image-build
+  aws ecr get-login-password --region "$REGION" \
+    | docker login --username AWS --password-stdin "${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
+  docker tag "$API_LOCAL" "$API_IMAGE"
+  docker push "$API_IMAGE"
+  docker tag "$WEB_LOCAL" "$WEB_IMAGE"
+  docker push "$WEB_IMAGE"
   # The instance fetches compose.prod.yaml from S3: it is a root file, so it is
   # not in any image, and git stays the single source of truth.
   aws s3 cp compose.prod.yaml "s3://$BACKUP_BUCKET/compose/compose.prod.yaml" --region "$REGION"
@@ -258,6 +273,7 @@ else
     TAVILY_API_KEY BRAVE_API_KEY COHERE_API_KEY NVIDIA_API_KEY
     LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST
     SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_FROM
+    DEMO_ENABLED DEMO_DAILY_CAP DEMO_ALLOW_DEEP
   )
   written=0
   for name in "${put_env_names[@]}"; do
@@ -273,7 +289,12 @@ fi
 # ------------------------------------------------------------- app + edge ---
 
 step "deploying $STACK_APP (instance, security group, log group)"
-run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk deploy $STACK_APP --region $REGION --require-approval never --parameters AlarmEmail='$ALARM_EMAIL'"
+run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk deploy $STACK_APP --region $REGION --require-approval never"
+
+if [ -n "$ALARM_EMAIL" ]; then
+  step "deploying VeriforgeBudget (budget + alarms)"
+  run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk deploy VeriforgeBudget --region $REGION --require-approval never --parameters VeriforgeBudget:AlarmEmail='$ALARM_EMAIL'"
+fi
 
 step "deploying $STACK_EDGE (CloudFront)"
 # A counter, not a secret. It exists only to make the ssm:GetParameter read in
@@ -283,12 +304,14 @@ run bash -c "cd '$REPO_ROOT/infra/cdk' && ORIGIN_VERIFY_VERSION=$ORIGIN_VERIFY_V
 
 step "the CloudFront URL"
 if [ "$DRY_RUN" -eq 1 ]; then
-  DISTRIBUTION_ID="E000000000-dry-run"
+  DISTRIBUTION_DOMAIN="d000000000-dry-run.cloudfront.net"
 else
-  DISTRIBUTION_ID="$(aws cloudfront list-distributions --query \
-    "DistributionList.Items[?Comment&&\`veriforge\`].Id | [0]" --output text)"
+  DISTRIBUTION_DOMAIN="$(aws cloudformation describe-stacks --region "$REGION" \
+    --stack-name "$STACK_EDGE" \
+    --query "Stacks[0].Outputs[?OutputKey=='DistributionDomain'].OutputValue" --output text)"
+  [ -n "$DISTRIBUTION_DOMAIN" ] || die "could not read DistributionDomain from $STACK_EDGE"
 fi
-WEB_ORIGIN="https://${DISTRIBUTION_ID}.cloudfront.net"
+WEB_ORIGIN="https://${DISTRIBUTION_DOMAIN}"
 say "    $WEB_ORIGIN"
 say "    (this changes on every re-deploy of the edge stack — there is no domain to hold it)"
 
@@ -306,10 +329,10 @@ if [ "$DRY_RUN" -eq 1 ]; then
   INSTANCE_ID="i-0000000000000000-dry-run"
   say "  would find the running instance tagged project=veriforge"
 else
-  INSTANCE_ID="$(aws ec2 describe-instances --region "$REGION" \
-    --filters "Name=tag:project,Values=veriforge" "Name=instance-state-name,Values=running" \
-    --query 'Reservations[0].Instances[0].InstanceId' --output text)"
-  [ -n "$INSTANCE_ID" ] || die "no running instance tagged project=veriforge in $REGION"
+  INSTANCE_ID="$(aws cloudformation describe-stacks --region "$REGION" \
+    --stack-name "$STACK_APP" \
+    --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text)"
+  [ -n "$INSTANCE_ID" ] || die "could not read InstanceId from $STACK_APP"
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -318,13 +341,21 @@ if [ "$DRY_RUN" -eq 1 ]; then
   say "            API_IMAGE=$API_IMAGE WEB_IMAGE=$WEB_IMAGE \\"
   say "            BACKUP_BUCKET=$BACKUP_BUCKET /opt/veriforge/bootstrap.sh"
 else
-  COMMAND_ID="$(aws ssm send-command --region "$REGION" \
-    --instance-ids "$INSTANCE_ID" \
-    --document-name "AWS-RunShellScript" \
-    --parameters "commands=[\
-API_IMAGE=$API_IMAGE,WEB_IMAGE=$WEB_IMAGE,BACKUP_BUCKET=$BACKUP_BUCKET \
-/opt/veriforge/bootstrap.sh]" \
-    --query 'Command.CommandId' --output text)"
+  # Fresh instances take ~30-60s for the SSM agent to register.
+  COMMAND_ID=""
+  for _ in $(seq 1 18); do
+    COMMAND_ID="$(aws ssm send-command --region "$REGION" \
+      --instance-ids "$INSTANCE_ID" \
+      --document-name "AWS-RunShellScript" \
+      --parameters "{\"commands\":[\"API_IMAGE=$API_IMAGE WEB_IMAGE=$WEB_IMAGE BACKUP_BUCKET=$BACKUP_BUCKET /opt/veriforge/bootstrap.sh\"]}" \
+      --query 'Command.CommandId' --output text 2>/dev/null || true)"
+    if [ -n "$COMMAND_ID" ] && [ "$COMMAND_ID" != "None" ]; then
+      break
+    fi
+    say "    waiting for SSM agent on $INSTANCE_ID..."
+    sleep 10
+  done
+  [ -n "$COMMAND_ID" ] || die "SSM agent on $INSTANCE_ID did not come online in time"
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -341,7 +372,7 @@ else
         echo "FAIL: the bootstrap on the instance reported $STATUS. Its output:" >&2
         aws ssm get-command-invocation --region "$REGION" \
           --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
-          --query 'StandardOutputContent' --output text >&2
+          --query '[StandardOutputContent, StandardErrorContent]' --output text >&2
         exit 1
         ;;
     esac
@@ -353,7 +384,7 @@ fi
 
 step "waiting for /healthz to answer THROUGH CloudFront"
 if [ "$DRY_RUN" -eq 1 ]; then
-  say "  would poll https://$DISTRIBUTION_ID.cloudfront.net/healthz"
+  say "  would poll https://$DISTRIBUTION_DOMAIN/healthz"
   say "  a non-200 here means the origin is not answering through the edge"
 else
   ok=0
@@ -367,6 +398,56 @@ else
   CloudFront prefix list, and the bootstrap's output above."
   say "    200 through CloudFront"
   curl -fsS "$WEB_ORIGIN/healthz" | sed 's/^/    /'
+fi
+
+# ------------------------------------------------------------------ seed ----
+
+if [ "$SEED" -eq 1 ]; then
+  step "seeding models and demo plan on $INSTANCE_ID (--seed)"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    say "  would run via SSM: docker exec veriforge-prod-api-1 python scripts/seed_models.py"
+    say "  would run via SSM: docker exec veriforge-prod-api-1 python scripts/seed_demo.py"
+    if [ -n "${ADMIN_EMAIL:-}" ] && [ -n "${ADMIN_PASSWORD:-}" ]; then
+      say "  would run via SSM: seed_admin.py (ADMIN_EMAIL/ADMIN_PASSWORD set)"
+    fi
+  else
+    SEED_SCRIPT="set -euo pipefail
+docker exec veriforge-prod-api-1 python scripts/seed_models.py
+docker exec veriforge-prod-api-1 python scripts/seed_demo.py"
+    if [ -n "${ADMIN_EMAIL:-}" ] && [ -n "${ADMIN_PASSWORD:-}" ]; then
+      SEED_SCRIPT="$SEED_SCRIPT
+docker exec -e ADMIN_EMAIL=$(printf '%q' "$ADMIN_EMAIL") -e ADMIN_PASSWORD=$(printf '%q' "$ADMIN_PASSWORD") veriforge-prod-api-1 python scripts/seed_admin.py"
+    fi
+    SEED_PARAMS="$(python3 -c 'import json,sys; print(json.dumps({"commands":[sys.stdin.read()]}))' <<< "$SEED_SCRIPT")"
+    SEED_CMD="$(aws ssm send-command --region "$REGION" \
+      --instance-ids "$INSTANCE_ID" \
+      --document-name "AWS-RunShellScript" \
+      --parameters "$SEED_PARAMS" \
+      --query 'Command.CommandId' --output text)"
+    SEED_OK=0
+    for _ in $(seq 1 30); do
+      STATUS="$(aws ssm get-command-invocation --region "$REGION" \
+        --command-id "$SEED_CMD" --instance-id "$INSTANCE_ID" \
+        --query 'Status' --output text 2>/dev/null || echo "Pending")"
+      case "$STATUS" in
+        Success)
+          say "    seed succeeded"
+          aws ssm get-command-invocation --region "$REGION" \
+            --command-id "$SEED_CMD" --instance-id "$INSTANCE_ID" \
+            --query 'StandardOutputContent' --output text | sed 's/^/    /'
+          SEED_OK=1
+          break ;;
+        Failed|Timeout|Cancelled|Aborted)
+          echo "FAIL: seed reported $STATUS:" >&2
+          aws ssm get-command-invocation --region "$REGION" \
+            --command-id "$SEED_CMD" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text >&2
+          exit 1 ;;
+      esac
+      sleep 5
+    done
+    [ "$SEED_OK" -eq 1 ] || die "seed command timed out after 150s (last status: ${STATUS:-unknown})"
+  fi
 fi
 
 # --------------------------------------------------------------- restore ----

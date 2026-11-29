@@ -86,19 +86,31 @@ fi
 # ------------------------------------------------------------- the stacks ---
 
 step "destroying $STACK_EDGE"
-run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_EDGE --region $REGION --require-approval never"
+run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_EDGE --region $REGION --force"
 
 step "destroying $STACK_APP"
-run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_APP --region $REGION --require-approval never"
+run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_APP --region $REGION --force"
 
 step "destroying $STACK_BUDGET"
-run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_BUDGET --region $REGION --require-approval never"
+run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_BUDGET --region $REGION --force"
 
 # ------------------------------------------------------------------- SSM ----
 
 step "deleting the SSM parameters under $SSM_PREFIX"
-# --force-deletion exists for parameters an earlier interrupted run left behind.
-run aws ssm delete-parameter --region "$REGION" --name "$SSM_PREFIX" --recursive --force-deletion
+if [ "$DRY_RUN" -eq 1 ]; then
+  say "  would list and delete all SSM parameters under $SSM_PREFIX"
+else
+  NAMES="$(aws ssm get-parameters-by-path --region "$REGION" --path "$SSM_PREFIX" --recursive \
+    --query 'Parameters[].Name' --output text 2>/dev/null || true)"
+  if [ -z "$NAMES" ]; then
+    say "    no parameters under $SSM_PREFIX"
+  else
+    # delete-parameters accepts up to 10 names per call.
+    # shellcheck disable=SC2086
+    printf '%s\n' $NAMES | xargs -n 10 aws ssm delete-parameters --region "$REGION" --names >/dev/null
+    say "    deleted parameters under $SSM_PREFIX"
+  fi
+fi
 
 # ------------------------------------------------------------------ sweep ---
 
@@ -138,18 +150,18 @@ else
     --filters "Name=tag:project,Values=$PROJECT_TAG" \
     --query 'Volumes[].[VolumeId,Size,State]' --output json)"
   report "cloudfront distributions" "$(aws cloudfront list-distributions \
-    --query "DistributionList.Items[?Comment&&\`$PROJECT_TAG\`].[Id,DomainName,Comment]" --output json)"
+    --query "DistributionList.Items[?Comment && contains(Comment, '$PROJECT_TAG')].[Id,DomainName,Comment]" --output json)"
   report "cloudwatch log groups" "$(aws logs describe-log-groups --region "$REGION" \
-    --query "logGroups[?contains(logGroupName, \`$PROJECT_TAG\`)].[logGroupName,storedBytes]" --output json)"
+    --query "logGroups[?contains(logGroupName, '$PROJECT_TAG')].[logGroupName,storedBytes]" --output json)"
   report "s3 buckets" "$(aws s3api list-buckets \
-    --query "Buckets[?contains(Name, \`$PROJECT_TAG\`)].Name" --output json)"
+    --query "Buckets[?contains(Name, '$PROJECT_TAG')].Name" --output json)"
   report "ecr repositories" "$(aws ecr describe-repositories --region "$REGION" \
-    --query "repositories[?contains(repositoryName, \`$PROJECT_TAG\`)].[repositoryName,repositoryArn]" --output json)"
+    --query "repositories[?contains(repositoryName, '$PROJECT_TAG')].[repositoryName,repositoryArn]" --output json)"
   report "budgets" "$(aws budgets describe-budgets --region "$REGION" \
     --account-id "$(aws sts get-caller-identity --query Account --output text)" \
-    --query "Budgets[?contains(BudgetName, \`$PROJECT_TAG\`)].[BudgetName,BudgetLimit.Amount]" --output json)"
+    --query "Budgets[?contains(BudgetName, '$PROJECT_TAG')].[BudgetName,BudgetLimit.Amount]" --output json)"
   report "sns topics" "$(aws sns list-topics --region "$REGION" \
-    --query "Topics[?contains(TopicArn, \`$PROJECT_TAG\`)].TopicArn" --output json)"
+    --query "Topics[?contains(TopicArn, '$PROJECT_TAG')].TopicArn" --output json)"
 
   if [ "$found" -eq 0 ]; then
     say "  nothing found: no instance, volume, distribution, log group, bucket,"
@@ -180,7 +192,7 @@ else
     if [ "$CONFIRM" != "$PROJECT_TAG" ]; then
       die "that is not the project name; $STACK_PERSIST left alone"
     fi
-    run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_PERSIST --region $REGION --require-approval never"
+    run bash -c "cd '$REPO_ROOT/infra/cdk' && npx cdk destroy $STACK_PERSIST --region $REGION --force"
   fi
 fi
 

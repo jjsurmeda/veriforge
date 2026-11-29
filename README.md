@@ -7,13 +7,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/readme-login-dark.png" alt="Veriforge landing and sign-in screen with Try the demo" width="100%" />
-  <em>Landing &amp; sign-in shell with one-click Try the demo</em>
-</p>
-
-<p align="center">
-  <strong>A RAG system that shows its work.</strong><br/>
-  Inline citations, per-claim verification, explicit abstention, and a live forensic trace—powered by a dedicated decision model and guarded by a CI eval gate.
+  <strong>A Hybrid, Adaptive, Corrective &amp; Agentic RAG system that shows its work. &nbsp;</strong><br/>
+  Inline citations, self-reflective claim verification, explicit abstention, and a live forensic trace—powered by a dedicated decision model and guarded by a CI eval gate.
 </p>
 
 <p align="center">
@@ -41,6 +36,10 @@
   <a href="#decision-models--comparison">Decision Models</a> •
   <a href="#local-installation--quick-start">Quick Start</a> •
   <a href="#deploying-to-aws">AWS</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/readme-login-dark.png" alt="Veriforge landing and sign-in screen with Try the demo" width="100%" />
 </p>
 
 <p align="center">
@@ -85,7 +84,9 @@
 
 Most RAG apps retrieve a handful of chunks, stuff them into a prompt, and hope the LLM doesn't hallucinate. When something goes wrong, the user gets a confident wrong answer with no way to see why.
 
-**Veriforge** is built as a forensic, production-shaped RAG workbench:
+**Veriforge** is a production-shaped **Hybrid, Adaptive, Corrective (CRAG), Self-Reflective, and Agentic Multi-Hop RAG** workbench. It combines **Hybrid retrieval** (`pgvector` dense + ParadeDB BM25 lexical via weighted RRF, reranking, and small-to-big parent expansion), **Adaptive routing** (skipping retrieval for chitchat or escalating complex queries), **Corrective evidence gates** (rewrite-and-retry on weak evidence or explicit abstention), **Self-reflective verification** (`IsUse` + per-claim verification and revision), and **Agentic multi-hop reasoning** in Deep mode.
+
+It is built around three core principles:
 
 - **Trust is computed, not performed.** Answers are only delivered after passing evidence gates, entity checks, and claim-level verification against the exact cited passages.
 - **Every decision is visible.** Users and engineers can inspect every step, probability, rerank score, latency breakdown, and claim verdict in real time.
@@ -502,15 +503,64 @@ cd apps/web && npm ci && npm run dev
 
 ## Deploying to AWS
 
-> **Placeholder — AWS Deployment Guide Coming Soon**
->
-> Veriforge includes production AWS infrastructure under [`infra/cdk/`](infra/cdk/) (network, data, app, and edge stacks) and [`compose.prod.yaml`](compose.prod.yaml), along with operational runbooks in [`docs/ops/`](docs/ops/).
->
-> This section will be expanded with a step-by-step guide covering:
-> - Prerequisites (AWS account, CDK bootstrap, SSM parameters / secrets)
-> - Building and pushing `linux/arm64` API and Web images (`make image-build`)
-> - Deploying the CDK stacks and running database migrations + seeders
-> - Post-deploy verification, backups, and Day-2 operations (see [`docs/ops/runbook.md`](docs/ops/runbook.md) and [`docs/ops/day2-checklist.md`](docs/ops/day2-checklist.md) in the meantime)
+Veriforge ships a complete, low-cost (~$9/week 24/7) AWS CDK deployment in [`infra/cdk/`](infra/cdk/) targeting **`ap-southeast-1` (Singapore)** with one-command lifecycle scripts for **deploy**, **status**, **stop/resume**, and **destroy**.
+
+### AWS Architecture & Components
+
+```mermaid
+flowchart TD
+    USER["Browser (HTTPS)"] --> CF["CloudFront · VeriforgeEdge<br/>HTTPS + X-Origin-Verify"]
+    CF -->|"HTTP :80 (CF prefix list)"| CADDY
+
+    subgraph EC2["EC2 t4g.medium ARM64 · VeriforgeApp · IMDSv2 · No SSH"]
+        direction LR
+        CADDY["Caddy<br/>SPA + Reverse Proxy"] --> API["FastAPI API"]
+        API --> PG[("ParadeDB Postgres 16<br/>30 GB gp3 Encrypted EBS")]
+        W1["worker-ingest (OCR)"] --> PG
+        W2["worker-light"] --> PG
+    end
+
+    EC2 -.->|"pull images"| ECR["Amazon ECR<br/>VeriforgePersist"]
+    EC2 -.->|"daily pg_dump"| S3["S3 Backups<br/>VeriforgePersist"]
+    EC2 -.->|"read secrets"| SSM["SSM Parameter Store<br/>/veriforge/beta/*"]
+    EC2 -.->|"logs & metrics"| CW["CloudWatch & Budget<br/>VeriforgeBudget ($20/mo)"]
+    EC2 -.->|"reset emails"| SES["Amazon SES<br/>SMTP"]
+```
+
+| CDK Stack / Service | What It Provisions | Notes |
+| --- | --- | --- |
+| **`VeriforgePersist`** | Two **Amazon ECR** repos (`veriforge-beta-api`, `veriforge-beta-web`) + encrypted **S3 backups bucket** | Retained on normal teardown so you can restore the DB later without re-embedding |
+| **`VeriforgeApp`** | **VPC** (public subnet, no NAT Gateway to avoid ~$32/mo), **EC2 `t4g.medium`** (ARM64 Graviton, Amazon Linux 2023, 30 GB encrypted `gp3` EBS), **Security Group** (port 80 from CloudFront prefix list only, no SSH), **least-privilege IAM role** (SSM Session Manager, scoped SSM/ECR/S3), **CloudWatch Log Group** (7-day retention) | Runs `compose.prod.yaml` (Caddy, API, ParadeDB, `worker-ingest`, `worker-light`) + daily 03:17 UTC `pg_dump` cron |
+| **`VeriforgeEdge`** | **CloudFront Distribution** (HTTPS viewer redirect, caching disabled for SSE/API, 120 s origin idle timeout, `X-Origin-Verify` header read from SSM) | No custom domain required; serves a `https://<id>.cloudfront.net` URL |
+| **`VeriforgeBudget`** | **$20/month AWS Budget** (80% forecasted & actual email alerts) + **SNS topic** + **5 CloudWatch Alarms** (CPU, disk, circuit breaker, run failures, low provider credit) | Confirm the SNS email subscription after first deploy |
+| **SSM Parameter Store** | Encrypted `SecureString` parameters under `/veriforge/beta/*` | `POSTGRES_PASSWORD`, `JWT_SECRET`, `ORIGIN_VERIFY`, and `WEB_ORIGIN` are auto-generated by `up.sh` |
+| **Amazon SES (SMTP)** | Transactional SMTP for password-reset emails (`ENVIRONMENT=production` requires SMTP) | Any standard SMTP provider works in `infra/.env` |
+
+### 1. Configure `infra/.env`
+
+```sh
+cp infra/.env.example infra/.env
+chmod 600 infra/.env   # required — up.sh refuses to run if permissions are not 600
+```
+
+Fill in `AWS_PROFILE` (or `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`), `OPENROUTER_API_KEY`, `LANGFUSE_*`, `PROVIDER_ENCRYPTION_KEY`, `SMTP_*` (SES credentials in `ap-southeast-1`), `ALARM_EMAIL`, and optional `DEMO_ENABLED` / retrieval keys. Test your config without touching AWS:
+
+```sh
+./infra/up.sh --dry-run
+```
+
+### 2. Deploy, Monitor, Stop, and Destroy
+
+| Action | Command | What It Does |
+| --- | --- | --- |
+| **Deploy all** | `./infra/up.sh` | Bootstraps CDK, deploys `VeriforgePersist`, builds & pushes `linux/arm64` images to ECR, syncs SSM secrets, deploys `VeriforgeApp`, `VeriforgeBudget`, and `VeriforgeEdge`, bootstraps Docker Compose over SSM, and waits for `/healthz` through CloudFront. Supports `--seed` (runs idempotent `seed_models` + `seed_demo`, plus `seed_admin` if `ADMIN_EMAIL`/`ADMIN_PASSWORD` are set), `--plan`, `--skip-build`, `--restore`, and `--dry-run`. |
+| **Check status & cost** | `./infra/status.sh` | Prints EC2 state, CloudFront URL, `/healthz` response, uptime, rough compute cost, Cost Explorer spend, and any CloudWatch alarms in `ALARM`. |
+| **Stop all (pause billing)** | `./infra/stop.sh` | Gracefully stops containers via SSM and stops the EC2 instance (pausing compute + IPv4 billing while keeping EBS data, CloudFront, ECR, and SSM intact). Add `--backup` to dump the DB to S3 first. |
+| **Resume stopped instance** | `./infra/stop.sh --start` | Starts the stopped EC2 instance back up; Docker containers auto-start. |
+| **Destroy compute & edge** | `./infra/down.sh` | Takes a final DB backup to S3 (skip with `--no-backup`), destroys `VeriforgeEdge`, `VeriforgeApp`, and `VeriforgeBudget`, deletes `/veriforge/beta/*` SSM parameters, and sweeps every resource tagged `project=veriforge`. Keeps `VeriforgePersist` (pennies/mo) so `./infra/up.sh --restore` can rebuild without re-embedding. |
+| **Destroy everything ($0)** | `./infra/down.sh --all` | Everything above **plus** destroys `VeriforgePersist` (deletes ECR repos and S3 backups bucket after typing `veriforge` to confirm). |
+
+> See [`docs/ops/runbook.md`](docs/ops/runbook.md) and [`docs/ops/day2-checklist.md`](docs/ops/day2-checklist.md) for seeding production data, SSM Session Manager access, backup/restore drills, and Day-2 operations.
 
 ---
 
@@ -533,11 +583,12 @@ cd apps/web && npm ci && npm run dev
 ## Roadmap & License
 
 ### Roadmap
+- **Large-Scale Corpus Scaling (100K → 1M+ Documents):** Scale retrieval and ingestion to hundreds of thousands / 1M+ documents via quantized `pgvector` indexes (`halfvec` / binary quantization + iterative HNSW scans), tenant/corpus table partitioning (or a pluggable dedicated vector + BM25 store behind the retriever interface), S3-backed document storage, and horizontally scaled `worker-ingest` queues with batch embedding and incremental re-indexing.
 - **Deep Mode v2:** Close compound-question false abstentions, bring p50 latency under 30 s, and finalize prose-decline classification (`KI-87`).
 - **OKF Knowledge Loop ([ADR-004](docs/adr/ADR-004.md)):** Export verified answers as Open Knowledge Format concepts and rank human-verified concepts alongside raw documents.
 - **Multi-Provider Decision Calibration:** Per-model threshold calibration for `typesafe/jev-1.14`, `google/gemini-decision-1`, and `microsoft/microsoft-decision-1`.
-- **AWS Production Guide:** Complete end-to-end CDK deployment walkthrough and automated backup/restore verification.
 - **Feedback → Eval Pipeline:** Promote triaged dislikes directly into regression eval items and sync scores with Langfuse.
+- **Automated Backup & Restore Drills:** Scheduled restore verification against the `VeriforgePersist` S3 backups bucket and CI smoke checks.
 
 ### License
 > **License TBD** — No `LICENSE` file is currently committed in the repository. Add your chosen license (e.g., MIT or Apache-2.0) to `LICENSE` before public distribution.

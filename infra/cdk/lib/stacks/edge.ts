@@ -73,9 +73,9 @@ export class EdgeStack extends Stack {
         physicalResourceId: PhysicalResourceId.of(
           `origin-verify-${props.originVerifyVersion}`,
         ),
-        // Reading a SecureString is not worth the log; suppress the response
-        // body so the value does not land in the custom resource's Lambda log.
-        outputPaths: [],
+        // Restrict returned attributes strictly to Parameter.Value so nothing
+        // else is serialized while still exposing the value to CloudFront.
+        outputPaths: ['Parameter.Value'],
       },
       policy: AwsCustomResourcePolicy.fromSdkCalls({
         resources: [

@@ -61,13 +61,14 @@ for iid, itype, state, launched, ip in rows:
 # --------------------------------------------------------------- the url ----
 
 step "the URL"
-DIST_ID="$(aws cloudfront list-distributions \
-  --query "DistributionList.Items[?Comment&&\`$PROJECT_TAG\`].Id | [0]" --output text)"
-if [ -z "$DIST_ID" ]; then
+DIST_DOMAIN="$(aws cloudformation describe-stacks --region "$REGION" \
+  --stack-name "VeriforgeEdge" \
+  --query "Stacks[0].Outputs[?OutputKey=='DistributionDomain'].OutputValue" --output text 2>/dev/null || true)"
+if [ -z "$DIST_DOMAIN" ] || [ "$DIST_DOMAIN" = "None" ]; then
   say "  no CloudFront distribution found. up.sh may not have finished."
   exit 0
 fi
-URL="https://${DIST_ID}.cloudfront.net"
+URL="https://${DIST_DOMAIN}"
 say "  $URL"
 
 # ----------------------------------------------------------------- alive ----

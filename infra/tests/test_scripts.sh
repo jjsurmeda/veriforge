@@ -114,7 +114,7 @@ echo "=== --dry-run calls no AWS API ==="
 # proved is that --dry-run produced no output that could only come from a real
 # API call: no ExpiredToken, no InvalidClientTokenId, no connection error.
 write_good_env "$TMP/good.env"
-for script in down status; do
+for script in down status stop; do
   OUT="$(infra/$script.sh --dry-run 2>&1)"
   if printf '%s' "$OUT" | grep -qiE "could not connect|ExpiredToken|InvalidClientTokenId|An error occurred"; then
     no "infra/$script.sh --dry-run makes no AWS call" "an AWS error appeared: $(printf '%s' "$OUT" | grep -iE 'expired|invalid|could not connect' | head -1)"

@@ -25,13 +25,11 @@ import {
 } from './MessageFeedback'
 import {
   CitationChip,
-  VerdictBadge,
   chipSourceFromCitation,
   chipSourceFromChunk,
   worstVerdict,
   type ChipSource,
 } from '../../trace/components/CitationChip'
-import { SourceLink } from '../../trace/components/SourceLink'
 import { CitationsTab } from '../../trace/components/CitationsTab'
 import { DeclineReason } from '../../trace/components/DeclineReason'
 import type { RunLive } from '../store'
@@ -145,10 +143,6 @@ function StatusLabel({ status }: { status: string | null }) {
     )
   }
   return null
-}
-
-function fmt(n: number | null | undefined, digits = 2): string {
-  return n !== null && n !== undefined ? n.toFixed(digits) : '—'
 }
 
 function AnswerFooter({

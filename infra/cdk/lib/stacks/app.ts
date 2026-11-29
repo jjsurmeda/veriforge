@@ -94,6 +94,7 @@ export class AppStack extends Stack {
       new iam.PolicyStatement({
         actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
         resources: [
+          `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter/veriforge/beta`,
           `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter/veriforge/beta/*`,
         ],
       }),
@@ -120,7 +121,9 @@ export class AppStack extends Stack {
 
     const instance = new ec2.Instance(this, 'Origin', {
       instanceType: new ec2.InstanceType(instanceType),
-      machineImage: ec2.MachineImage.latestAmazonLinux2023(),
+      machineImage: ec2.MachineImage.latestAmazonLinux2023({
+        cpuType: ec2.AmazonLinuxCpuType.ARM_64,
+      }),
       vpc,
       securityGroup,
       role,
@@ -192,8 +195,16 @@ function renderUserData(props: { logGroupName: string; region: string }): string
   return `# Managed by the Veriforge beta app stack. Local changes are lost on reboot.
 set -euo pipefail
 
-dnf install -y docker docker-compose-plugin awscli-2 amazon-cloudwatch-agent jq
-systemctl enable --now docker
+dnf install -y docker amazon-cloudwatch-agent jq cronie
+systemctl enable --now docker crond
+
+# Amazon Linux 2023 does not ship docker-compose-plugin in its default dnf repo.
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+install -d -m 0750 /opt/veriforge
 
 # Every container's logs go to CloudWatch Logs, because the alarms in the
 # budget stack are metric filters over the api's JSON signal lines
@@ -208,7 +219,7 @@ cat > /etc/docker/daemon.json <<'DOCKERJSON'
     "awslogs-group": "${props.logGroupName}",
     "awslogs-region": "${props.region}",
     "awslogs-create-group": "false",
-    "awslogs-stream-prefix": "veriforge"
+    "tag": "veriforge/{{.Name}}"
   }
 }
 DOCKERJSON
@@ -228,11 +239,8 @@ cat > /opt/veriforge/cwagent.json <<'CWAGENT'
   }
 }
 CWAGENT
-amazon-cloudwatch-agent-ctl -f fetch-config -m ec2 -s
+amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/veriforge/cwagent.json -s || true
 systemctl enable amazon-cloudwatch-agent || true
-amazon-cloudwatch-agent-ctl -f /opt/veriforge/cwagent.json -s || true
-
-install -d -m 0750 /opt/veriforge
 
 cat > /opt/veriforge/bootstrap.sh <<'BOOTSTRAP'
 #!/bin/bash
@@ -253,13 +261,13 @@ cd /opt/veriforge
 : "\${API_IMAGE:?up.sh must set API_IMAGE}"
 : "\${WEB_IMAGE:?up.sh must set WEB_IMAGE}"
 : "\${BACKUP_BUCKET:?up.sh must set BACKUP_BUCKET}"
-REGION="\${AWS_REGION:?the instance role supplies AWS_REGION}"
+REGION="\${AWS_REGION:-${props.region}}"
 
 : > /opt/veriforge/.env
 chmod 600 /opt/veriforge/.env
 while IFS= read -r name; do
   [ -n "$name" ] || continue
-  raw="\$(aws ssm get-parameter --region "$REGION" --name "veriforge/beta/$name" \\
+  raw="\$(aws ssm get-parameter --region "$REGION" --name "/veriforge/beta/$name" \\
     --with-decryption --query 'Parameter.Value' --output text)"
   # Strip surrounding quotes. A quoted LANGFUSE_HOST makes the pinned SDK fail
   # to authenticate and traces simply stop arriving, with no error anywhere
@@ -269,8 +277,8 @@ while IFS= read -r name; do
   value="\${value#\\'}"
   value="\${value%\\'}"
   printf '%s=%s\\n' "$name" "$value" >> /opt/veriforge/.env
-done < <(aws ssm get-parameters-by-path --region "$REGION" \\
-  --path "/veriforge/beta" --query 'Parameters[].Name' --output text | sed 's|.*/||')
+done < <(aws ssm get-parameters-by-path --region "$REGION" --recursive \\
+  --path "/veriforge/beta" --query 'Parameters[].Name' --output text | tr '\\t' '\\n' | sed 's|.*/||')
 
 # compose.prod.yaml lives in the repository, not in an image; up.sh uploads it
 # to the backups bucket at deploy time and it is fetched from there. That keeps

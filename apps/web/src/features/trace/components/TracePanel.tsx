@@ -119,7 +119,7 @@ function RunInfo({ started, reranker }: { started: RunStarted | null | undefined
   )
 }
 
-function MetricsTab({ metrics, decisions, started, reranker, loading, query }: { loading?: boolean; query?: string | null; metrics: Metrics | null; decisions: Decision[]; started: RunStarted | null | undefined; reranker: string | null }) {
+function MetricsTab({ metrics, decisions, started, reranker, loading }: { loading?: boolean; query?: string | null; metrics: Metrics | null; decisions: Decision[]; started: RunStarted | null | undefined; reranker: string | null }) {
   const latency = Object.entries(metrics?.latency_ms ?? {})
   const total = latency.reduce((sum, [, ms]) => sum + ms, 0)
   const faithfulness = metrics?.faithfulness

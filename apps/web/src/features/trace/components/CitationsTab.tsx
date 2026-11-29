@@ -43,7 +43,7 @@ function chunkForCitation(citation: NonNullable<MessageOut['citations']>[number]
   }
 }
 
-export function CitationsTab({ chunks, message, query, onOpenDocument, loading, focusSource }: Props) {
+export function CitationsTab({ chunks, message, onOpenDocument, loading, focusSource }: Props) {
   const [alsoOpen, setAlsoOpen] = useState(false)
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set())
   const toggle = (n: number) => setExpanded((prev) => { const next = new Set(prev); if (!next.delete(n)) next.add(n); return next })
