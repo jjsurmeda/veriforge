@@ -13,11 +13,13 @@ interface CreateRunOptions {
   mode?: RunMode
   source?: RunSource
   filters?: RunFilters
+  decisionModel?: string
+  reranker?: string
 }
 
 export function useCreateRun(chatId: string) {
   return useMutation({
-    mutationFn: async ({ message, modelId, mode, source, filters }: CreateRunOptions) => {
+    mutationFn: async ({ message, modelId, mode, source, filters, decisionModel, reranker }: CreateRunOptions) => {
       const { data, error } = await createRunChatsChatIdRunsPost({
         path: { chat_id: chatId },
         body: {
@@ -26,6 +28,8 @@ export function useCreateRun(chatId: string) {
           mode: mode ?? 'auto',
           source: source ?? 'upload',
           filters: filters ?? null,
+          decision_model: decisionModel ?? null,
+          reranker: reranker ?? null,
         },
       })
       if (error) throw error

@@ -135,6 +135,12 @@ _catalogue: list[tuple[str, int, float, float]] = [
     ("openai/gpt-4o-mini", 128000, 0.15, 0.60),
     ("anthropic/claude-haiku-4.5", 200000, 1.00, 5.00),
     ("typesafe/jev-1.13", 32768, 0.000001, 0.000001),
+    # Mirrors migration 0006.
+    ("typesafe/jev-1.14", 262144, 0.042, 0),
+    ("microsoft/microsoft-decision-1", 32768, 0.042, 0),
+    ("openai/gpt-6-luna-decisions", 1050000, 0.10, 0),
+    ("google/gemini-decision-1", 262144, 0.10, 0),
+    ("cloudflare/clef", 65537, 0.192, 0),
 ]
 
 
@@ -158,7 +164,9 @@ async def seed_base_rows(session: AsyncSession) -> None:
                 price_out=price_out,
                 context_window=ctx,
                 capabilities=(
-                    {"decision": True} if model_id == "typesafe/jev-1.13" else {"streaming": True}
+                    {"streaming": True}
+                    if model_id in ("openai/gpt-4o-mini", "anthropic/claude-haiku-4.5")
+                    else {"decision": True}
                 ),
                 enabled=True,
             )

@@ -10,6 +10,7 @@ import {
   TooltipTrigger,
 } from '../../../components/ui/primitives'
 import { ComposerFilters, compactFilters } from './ComposerFilters'
+import { EnginePicker, type EngineChoice } from './EnginePicker'
 import { ModelPicker } from './ModelPicker'
 
 // Narrower than the API's RunCreateRequest on purpose: the composer only
@@ -25,6 +26,8 @@ export interface SendOptions {
   mode: RunMode
   source: RunSource
   filters?: RunFilters
+  decisionModel?: string
+  reranker?: string
 }
 
 function resetLabel(iso: string): string {
@@ -107,6 +110,7 @@ export function ChatComposer({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const [filters, setFilters] = useState<RunFilters>({})
+  const [engine, setEngine] = useState<EngineChoice>({})
   const blocked = quota?.blocked ?? false
   const disabled = streaming || blocked
   // A toggle this account may not use is removed rather than disabled: a greyed
@@ -118,7 +122,12 @@ export function ChatComposer({
   const submit = () => {
     const value = textareaRef.current?.value.trim() ?? ''
     if (!value || disabled) return
-    onSend(value, { ...runOptions(effectiveDeep, effectiveWeb), filters: compactFilters(filters) })
+    onSend(value, {
+      ...runOptions(effectiveDeep, effectiveWeb),
+      filters: compactFilters(filters),
+      decisionModel: engine.decisionModel,
+      reranker: engine.reranker,
+    })
     if (textareaRef.current) {
       textareaRef.current.value = ''
       textareaRef.current.style.height = 'auto'
@@ -213,6 +222,7 @@ export function ChatComposer({
                 />
               )}
               <ComposerFilters chatId={chatId} value={filters} onChange={setFilters} disabled={disabled} />
+              <EnginePicker value={engine} onChange={setEngine} disabled={disabled} />
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <ModelPicker value={modelId} disabled={disabled} onChange={onModelChange} />

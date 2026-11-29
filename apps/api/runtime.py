@@ -60,6 +60,21 @@ DEFAULT_DATA: dict[str, Any] = {
     # variable (DEMO_ENABLED, DEMO_DAILY_CAP, DEMO_ALLOW_DEEP), preserving the
     # safe default-off kill switch while allowing live toggles from Admin.
     "demo": {"enabled": None, "daily_cap": None, "allow_deep": None},
+    # What a user may pick per run in the composer. `decision_models` starts as
+    # the decision-API candidates compared in docs/benchmarks/decision-layer.md
+    # section 6; `rerankers: null` means every registered reranker. Admin edits
+    # either list; admission re-checks the list on every run.
+    "selectable": {
+        "decision_models": [
+            "typesafe/jev-1.13",
+            "typesafe/jev-1.14",
+            "microsoft/microsoft-decision-1",
+            "openai/gpt-6-luna-decisions",
+            "google/gemini-decision-1",
+            "cloudflare/clef",
+        ],
+        "rerankers": None,
+    },
 }
 
 

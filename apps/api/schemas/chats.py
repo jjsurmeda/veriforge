@@ -103,6 +103,19 @@ class RunCreateRequest(BaseModel):
     # keyless and uncalibrated ids are refused (reranker_unavailable /
     # reranker_uncalibrated), never replaced by Jev.
     reranker: str | None = Field(default=None, max_length=32)
+    # Catalogue id from `GET /decision-models`. Absent = the admin-bound
+    # decision model. Replaces Jev for this run; refused if it is not on the
+    # admin's selectable list (decision_model_unavailable).
+    decision_model: str | None = Field(default=None, max_length=128)
+
+
+class DecisionModelOut(BaseModel):
+    """One entry of `GET /decision-models`."""
+
+    id: str
+    price_in_per_m: float | None
+    context_window: int | None
+    is_default: bool
 
 
 class RerankerOut(BaseModel):
@@ -117,6 +130,9 @@ class RerankerOut(BaseModel):
     cost_note: str
     # Admin default (`retrieval.reranker`); a run may override per request.
     is_default: bool
+    # On the admin's selectable list. Admin screens list every reranker; the
+    # composer offers only these.
+    selectable: bool = True
 
 
 class RunCreateResponse(BaseModel):

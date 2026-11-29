@@ -51,12 +51,13 @@ from providers.integrations import (
 )
 from quota.service import gate_and_reserve
 from retrieval.rerank import RERANKERS, check_reranker
-from runtime import load_active_runtime
+from runtime import RuntimeSettings, load_active_runtime
 from schemas.chats import (
     ChatCreate,
     ChatOut,
     ChatPatch,
     CitationOut,
+    DecisionModelOut,
     FeedbackIn,
     FeedbackOut,
     FeedbackRating,
@@ -530,7 +531,9 @@ async def upload_chat_document(
 @router.get("/rerankers", response_model=list[RerankerOut])
 async def list_rerankers(_: CurrentUser, session: SessionDep) -> list[RerankerOut]:
     settings = get_settings()
-    default = str((await load_active_runtime(session)).get("retrieval.reranker", "jev"))
+    runtime = await load_active_runtime(session)
+    default = str(runtime.get("retrieval.reranker", "jev"))
+    allowed = _selectable_rerankers(runtime)
     token = set_integration_keys(await load_integration_keys(session))
     try:
         return [
@@ -543,11 +546,49 @@ async def list_rerankers(_: CurrentUser, session: SessionDep) -> list[RerankerOu
                 cost_per_1k_queries_usd=info.cost_per_1k_queries_usd,
                 cost_note=info.cost_note,
                 is_default=info.id == default,
+                selectable=info.id in allowed,
             )
             for info in RERANKERS.values()
         ]
     finally:
         reset_integration_keys(token)
+
+
+def _selectable_rerankers(runtime: RuntimeSettings) -> set[str]:
+    listed = runtime.get("selectable.rerankers")
+    return set(RERANKERS) if listed is None else {str(item) for item in listed}
+
+
+@router.get("/decision-models", response_model=list[DecisionModelOut])
+async def list_decision_models(_: CurrentUser, session: SessionDep) -> list[DecisionModelOut]:
+    """Decision models the admin allows users to pick per run (full swap for Jev)."""
+    runtime = await load_active_runtime(session)
+    allowed = [str(item) for item in runtime.get("selectable.decision_models", [])]
+    default = str(get_settings().jev_model)
+    rows = (
+        await session.execute(
+            select(Model).where(
+                Model.model_id.in_(allowed),
+                Model.enabled.is_(True),
+                Model.capabilities["decision"].as_boolean().is_(True),
+            )
+        )
+    ).scalars()
+    by_id = {row.model_id: row for row in rows}
+    out: list[DecisionModelOut] = []
+    for model_id in allowed:
+        row = by_id.get(model_id)
+        if row is None:
+            continue
+        out.append(
+            DecisionModelOut(
+                id=model_id,
+                price_in_per_m=None if row.price_in is None else float(row.price_in),
+                context_window=row.context_window,
+                is_default=model_id == default,
+            )
+        )
+    return out
 
 
 @router.post("/chats/{chat_id}/runs", response_model=RunCreateResponse, status_code=201)
@@ -583,6 +624,20 @@ async def create_run(
     # default fails loudly at the first run instead of grading on a wrong scale.
     runtime = await load_active_runtime(session)
     reranker_id = body.reranker or str(runtime.get("retrieval.reranker", "jev"))
+    if body.reranker and body.reranker not in _selectable_rerankers(runtime):
+        raise AppError(
+            "reranker_unavailable",
+            f"Reranker {body.reranker!r} is not selectable",
+            status_code=422,
+        )
+    if body.decision_model and body.decision_model not in runtime.get(
+        "selectable.decision_models", []
+    ):
+        raise AppError(
+            "decision_model_unavailable",
+            f"Decision model {body.decision_model!r} is not selectable",
+            status_code=422,
+        )
     integration_token = set_integration_keys(await load_integration_keys(session))
     try:
         check_reranker(reranker_id)
@@ -649,6 +704,7 @@ async def create_run(
             quota_remaining_5h=reservation.remaining_5h,
             settings_version=runtime.version,
             reranker=body.reranker,
+            decision_model=body.decision_model,
             instant_title=instant_title,
         )
     )

@@ -39,6 +39,7 @@ from providers.integrations import (
     CredentialSource,
     env_integration_key,
 )
+from retrieval.rerank import RERANKERS
 from runtime import RuntimeSettings
 from schemas.admin import (
     AdminAuditListOut,
@@ -89,6 +90,7 @@ _ALLOWED_SETTINGS = {
     "thresholds",
     "generation",
     "demo",
+    "selectable",
 }
 
 
@@ -205,6 +207,24 @@ def _validate_settings(data: dict[str, Any]) -> None:
             raise AppError(
                 "invalid_settings", f"demo.{flag} must be a boolean or null", status_code=422
             )
+    selectable = data.get("selectable", {})
+    if not isinstance(selectable, dict):
+        raise AppError("invalid_settings", "selectable must be an object", status_code=422)
+    for key in ("decision_models", "rerankers"):
+        ids = selectable.get(key)
+        if ids is None and key == "rerankers":
+            continue
+        if not isinstance(ids, list) or any(
+            not isinstance(item, str) or not 0 < len(item) <= 128 for item in ids
+        ):
+            raise AppError(
+                "invalid_settings", f"selectable.{key} must be a list of ids", status_code=422
+            )
+    unknown = [r for r in selectable.get("rerankers") or [] if r not in RERANKERS]
+    if unknown:
+        raise AppError(
+            "invalid_settings", f"selectable.rerankers has unknown ids: {unknown}", status_code=422
+        )
     daily_cap = demo.get("daily_cap")
     if daily_cap is not None and (
         not isinstance(daily_cap, int) or isinstance(daily_cap, bool) or daily_cap < 1

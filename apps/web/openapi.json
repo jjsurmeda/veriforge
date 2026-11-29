@@ -1202,6 +1202,49 @@
         "title": "DecisionCountOut",
         "type": "object"
       },
+      "DecisionModelOut": {
+        "description": "One entry of `GET /decision-models`.",
+        "properties": {
+          "context_window": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "price_in_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price In Per M"
+          }
+        },
+        "required": [
+          "id",
+          "price_in_per_m",
+          "context_window",
+          "is_default"
+        ],
+        "title": "DecisionModelOut",
+        "type": "object"
+      },
       "DecisionShadowDisagreementOut": {
         "properties": {
           "created_at": {
@@ -2944,6 +2987,11 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "selectable": {
+            "default": true,
+            "title": "Selectable",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3414,6 +3462,18 @@
       },
       "RunCreateRequest": {
         "properties": {
+          "decision_model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Model"
+          },
           "filters": {
             "anyOf": [
               {
@@ -6426,6 +6486,37 @@
           }
         ],
         "summary": "Create Run",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
+    "/decision-models": {
+      "get": {
+        "description": "Decision models the admin allows users to pick per run (full swap for Jev).",
+        "operationId": "list_decision_models_decision_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DecisionModelOut"
+                  },
+                  "title": "Response List Decision Models Decision Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Decision Models",
         "tags": [
           "chats"
         ]

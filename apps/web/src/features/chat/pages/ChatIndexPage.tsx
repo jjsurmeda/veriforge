@@ -53,7 +53,14 @@ export function ChatIndexPage() {
       await uploadPendingInto(chatId)
       const { error: runError } = await createRunChatsChatIdRunsPost({
         path: { chat_id: chatId },
-        body: { message, mode: options.mode, source: options.source, filters: options.filters ?? null },
+        body: {
+          message,
+          mode: options.mode,
+          source: options.source,
+          filters: options.filters ?? null,
+          decision_model: options.decisionModel ?? null,
+          reranker: options.reranker ?? null,
+        },
       })
       if (runError) throw runError
       void navigate({ to: '/chat/$chatId', params: { chatId } })

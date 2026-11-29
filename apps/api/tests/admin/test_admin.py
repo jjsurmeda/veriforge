@@ -692,3 +692,28 @@ async def test_admin_settings_demo_toggle_and_pagination(
     assert versions_p1.status_code == 200
     assert versions_p1.json()["total"] >= 3
     assert len(versions_p1.json()["items"]) == 2
+
+
+async def test_selectable_lists_are_validated_and_saved(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    """The admin controls which decision models and rerankers users may pick."""
+    headers = await _admin_headers(client, db)
+
+    ok = await client.patch(
+        "/admin/settings",
+        headers=headers,
+        json={"selectable": {"decision_models": ["typesafe/jev-1.14"], "rerankers": ["jev"]}},
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["data"]["selectable"]["decision_models"] == ["typesafe/jev-1.14"]
+
+    for bad in (
+        {"decision_models": "typesafe/jev-1.14"},
+        {"decision_models": [1]},
+        {"rerankers": ["not-a-reranker"]},
+    ):
+        refused = await client.patch(
+            "/admin/settings", headers=headers, json={"selectable": bad}
+        )
+        assert refused.status_code == 422, bad

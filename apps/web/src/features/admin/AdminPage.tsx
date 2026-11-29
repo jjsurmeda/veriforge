@@ -101,6 +101,10 @@ interface SettingsDraft {
   demo_enabled: TriState
   demo_daily_cap: string
   demo_allow_deep: TriState
+  /** Decision models users may pick per run. */
+  pick_decision: string[]
+  /** Rerankers users may pick; null = every registered reranker. */
+  pick_rerankers: string[] | null
 }
 
 const DEFAULT_DRAFT: SettingsDraft = {
@@ -120,6 +124,8 @@ const DEFAULT_DRAFT: SettingsDraft = {
   demo_enabled: 'inherit',
   demo_daily_cap: '',
   demo_allow_deep: 'inherit',
+  pick_decision: [],
+  pick_rerankers: null,
 }
 
 function getNested(data: Record<string, unknown>, path: string): unknown {
@@ -142,6 +148,14 @@ function valueAtBool(data: Record<string, unknown>, path: string, fallback: bool
 function valueAtString(data: Record<string, unknown>, path: string, fallback: string): string {
   const value = getNested(data, path)
   return typeof value === 'string' ? value : fallback
+}
+
+function stringList(value: unknown): string[] | null {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null
+}
+
+function toggled(list: string[], id: string, on: boolean): string[] {
+  return on ? [...list.filter((item) => item !== id), id] : list.filter((item) => item !== id)
 }
 
 function toTriState(value: unknown): TriState {
@@ -179,6 +193,8 @@ function draftFromSettings(data: Record<string, unknown>): SettingsDraft {
     demo_enabled: toTriState(getNested(data, 'demo.enabled')),
     demo_daily_cap: typeof dailyCap === 'number' ? String(dailyCap) : '',
     demo_allow_deep: toTriState(getNested(data, 'demo.allow_deep')),
+    pick_decision: stringList(getNested(data, 'selectable.decision_models')) ?? [],
+    pick_rerankers: stringList(getNested(data, 'selectable.rerankers')),
   }
 }
 
@@ -535,6 +551,10 @@ export function AdminPage() {
             enabled: fromTriState(settingsDraft.demo_enabled),
             daily_cap: parsedDailyCap,
             allow_deep: fromTriState(settingsDraft.demo_allow_deep),
+          },
+          selectable: {
+            decision_models: settingsDraft.pick_decision,
+            rerankers: settingsDraft.pick_rerankers,
           },
         },
       })
@@ -1026,6 +1046,61 @@ export function AdminPage() {
                           <option value="off">Blocked</option>
                         </select>
                       </Field>
+                    </div>
+                  </SettingsGroup>
+
+                  <SettingsGroup
+                    title="User choices"
+                    description="Decision models and rerankers users may pick per run in the composer. A chosen decision model fully replaces Jev for that run and is billed at its own price."
+                  >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <fieldset className="space-y-1.5">
+                        <legend className="mb-1 text-xs font-medium text-fg">Decision models</legend>
+                        {(models.data ?? []).filter(isDecisionModel).map((model) => (
+                          <label key={model.id} className="flex items-center gap-2 text-xs text-fg-muted">
+                            <input
+                              type="checkbox"
+                              checked={settingsDraft.pick_decision.includes(model.model_id)}
+                              onChange={(e) =>
+                                setSettingsDraft({
+                                  ...settingsDraft,
+                                  pick_decision: toggled(
+                                    settingsDraft.pick_decision,
+                                    model.model_id,
+                                    e.target.checked,
+                                  ),
+                                })
+                              }
+                            />
+                            <span className="font-mono">{model.model_id}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                      <fieldset className="space-y-1.5">
+                        <legend className="mb-1 text-xs font-medium text-fg">Rerankers</legend>
+                        {(rerankers.data ?? []).map((reranker) => (
+                          <label key={reranker.id} className="flex items-center gap-2 text-xs text-fg-muted">
+                            <input
+                              type="checkbox"
+                              checked={
+                                settingsDraft.pick_rerankers === null ||
+                                settingsDraft.pick_rerankers.includes(reranker.id)
+                              }
+                              onChange={(e) =>
+                                setSettingsDraft({
+                                  ...settingsDraft,
+                                  pick_rerankers: toggled(
+                                    settingsDraft.pick_rerankers ?? (rerankers.data ?? []).map((r) => r.id),
+                                    reranker.id,
+                                    e.target.checked,
+                                  ),
+                                })
+                              }
+                            />
+                            <span>{reranker.label}</span>
+                          </label>
+                        ))}
+                      </fieldset>
                     </div>
                   </SettingsGroup>
                 </div>

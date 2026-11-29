@@ -469,6 +469,7 @@ class RunSpec:
     quota_remaining_5h: float | None = None
     settings_version: int | None = None
     reranker: str | None = None
+    decision_model: str | None = None
     instant_title: str | None = None
 
 
@@ -772,6 +773,7 @@ async def execute_run(spec: RunSpec) -> None:
     quota_remaining_5h = spec.quota_remaining_5h
     settings_version = spec.settings_version
     reranker = spec.reranker
+    decision_model = spec.decision_model
     instant_title = spec.instant_title
     # TX-3: the clock for time-to-first-token starts here, before the runtime
     # and model roles are resolved, because everything from here on is latency
@@ -786,6 +788,7 @@ async def execute_run(spec: RunSpec) -> None:
             quota_remaining_5h=quota_remaining_5h,
             settings_version=settings_version,
             reranker=reranker,
+            decision_model=decision_model,
         )
     except asyncio.CancelledError:
         await _finalize(session_factory, run_id, message_id, status="cancelled", text="")
@@ -906,6 +909,7 @@ async def _setup_run(
     quota_remaining_5h: float | None,
     settings_version: int | None,
     reranker: str | None = None,
+    decision_model: str | None = None,
 ) -> _Setup:
     settings = get_settings()
     runtime, model_roles, api_keys, integration_keys = await _runtime_context(
@@ -919,6 +923,11 @@ async def _setup_run(
             runtime.version,
             {**runtime.data, "retrieval": {**runtime.data["retrieval"], "reranker": reranker}},
         )
+    if decision_model:
+        # Full swap: the run's `decision_engine` role resolves to the chosen
+        # model, so JevClient, usage metering and the trace all see it. The
+        # request was already admitted against `selectable.decision_models`.
+        model_roles = {**model_roles, "decision_engine": decision_model}
     usage_context = UsageContext(
         session_factory=session_factory,
         user_id=user_id,

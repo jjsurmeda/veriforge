@@ -144,7 +144,7 @@ export function ChatView({ chatId }: { chatId: string }) {
     setSendError(null)
     setOptimisticQuestion(message)
     try {
-      const run = await createRun.mutateAsync({ message, modelId: chat.data?.model_id, mode: options.mode, source: options.source, filters: options.filters })
+      const run = await createRun.mutateAsync({ message, modelId: chat.data?.model_id, mode: options.mode, source: options.source, filters: options.filters, decisionModel: options.decisionModel, reranker: options.reranker })
       useChatRunStore.getState().begin(run!.run_id, run!.message_id)
       setActiveRunId(run!.run_id)
       void quota.refetch()
