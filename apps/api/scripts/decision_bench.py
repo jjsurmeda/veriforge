@@ -38,6 +38,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import litellm
 from pydantic import TypeAdapter
 
 from config import get_settings
@@ -276,7 +277,7 @@ async def replay(
     real_fallback_settings = vars(fallback_mod)["get_settings"]
     real_llm_settings = vars(llm_mod)["get_settings"]
     real_sink = jev_mod.generation_id_sink
-    real_acompletion = llm_mod.litellm.acompletion
+    real_acompletion = litellm.acompletion
 
     if decide is None:
         if engine == "fallback":
@@ -307,7 +308,7 @@ async def replay(
                 )
                 return response
 
-            llm_mod.litellm.acompletion = _wrapped_acompletion
+            litellm.acompletion = _wrapped_acompletion
             decide = FallbackEngine().decide
         else:
             vars(jev_mod)["get_settings"] = lambda: settings
@@ -354,7 +355,7 @@ async def replay(
         vars(fallback_mod)["get_settings"] = real_fallback_settings
         vars(llm_mod)["get_settings"] = real_llm_settings
         jev_mod.generation_id_sink = real_sink
-        llm_mod.litellm.acompletion = real_acompletion
+        litellm.acompletion = real_acompletion
 
 
 def _fmt(v: float | None, nd: int = 0) -> str:

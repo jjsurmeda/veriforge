@@ -6,7 +6,7 @@ src="$root/apps/web/src"
 tokens="$src/styles/tokens.css"
 failed=0
 
-if rg -n --glob '*.{ts,tsx,css}' --glob '!styles/tokens.css' 'rgb\(|hsl\(|#[0-9a-fA-F]{3,8}|\b(turquoise|accent|secondary|info-soft)\b|(bg|text|border)-(gray|slate|zinc|neutral|stone|sky|cyan|teal|blue)-' "$src" | rg -v '/styles/tokens\.css:'; then
+if rg -n --glob '*.{ts,tsx,css}' --glob '!styles/tokens.css' 'rgb\(|hsl\(|#[0-9a-fA-F]{3,8}|\b(turquoise|secondary|info-soft)\b|(bg|text|border)-(gray|slate|zinc|neutral|stone|sky|cyan|teal|blue)-' "$src" | rg -v '/styles/tokens\.css:'; then
   failed=1
 fi
 

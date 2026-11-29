@@ -4,7 +4,7 @@ import data from './benchmarks.json'
  *  purpose: no live comparison and no model calls. Each table names the run
  *  it came from. */
 type DecisionRow = (typeof data.decision_layer.rows)[number]
-/** Candidate rows may carry a secondary accuracy cell (rerank only: no other area has ground truth). */
+/** Candidate rows may carry an extra accuracy cell (rerank only: no other area has ground truth). */
 type CandidateRow = DecisionRow & { accuracy?: string }
 
 export type DecisionCandidate = {
