@@ -43,9 +43,9 @@ jobs:
       - run: git diff --exit-code ../web/openapi.json
 
   eval-gate:
-    # Paid (OpenRouter). Runs only when started by hand (Actions → ci → Run
-    # workflow) once a phase is finalized; pushes run the free jobs only.
-    if: github.event_name == 'workflow_dispatch'
+    # Paid (OpenRouter). Runs on every push to main and on manual dispatch;
+    # the scope step below decides whether the push touched gated paths.
+    # `deploy` waits on this job, so it is no longer optional.
     # TRD §15: 20-item fast subset on every push to main that touches
     # graph, retrieval, decisions or prompts. Skips cleanly when the
     # OpenRouter secret is absent (forks) or no baseline exists yet.
@@ -238,3 +238,47 @@ jobs:
       - run: npx tsc --noEmit -p tsconfig.app.json
       - run: npm test
       - run: npm run build
+
+  # Deploys to AWS after every check passes. The `production` GitHub
+  # Environment has required reviewers, so a green run waits for one click.
+  # A skipped eval-gate (push outside the gated paths) is accepted; a failed
+  # or cancelled one is not.
+  deploy:
+    needs: [api, web, eval-gate]
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      needs.api.result == 'success' && needs.web.result == 'success' &&
+      (needs.eval-gate.result == 'success' || needs.eval-gate.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      # The images are linux/arm64 (the instance is Graviton).
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      # One secret holds the whole infra/.env (same names as .env.example,
+      # without AWS_PROFILE: credentials come from the role above). up.sh
+      # insists on mode 600 and never prints values.
+      - name: Write infra/.env
+        env:
+          INFRA_ENV: ${{ secrets.INFRA_ENV }}
+        run: |
+          umask 077
+          printf '%s\n' "$INFRA_ENV" > infra/.env
+          chmod 600 infra/.env
+      - run: npm ci
+        working-directory: infra/cdk
+      - run: ./infra/up.sh --seed

@@ -97,7 +97,7 @@ if [ ! -f "$ENV_FILE" ]; then
   die "$ENV_FILE does not exist. Copy $ENV_EXAMPLE to it and fill it in."
 fi
 
-MODE="$(stat -f '%Lp' "$ENV_FILE" 2>/dev/null || stat -c '%a' "$ENV_FILE")"
+MODE="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%Lp' "$ENV_FILE")"
 if [ "$MODE" != "600" ]; then
   die "$ENV_FILE has mode $MODE, not 600. It holds AWS and provider keys.
   chmod 600 $ENV_FILE"
