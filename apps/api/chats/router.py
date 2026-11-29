@@ -576,10 +576,6 @@ async def create_run(
         demo_cfg = await resolve_demo_settings(session)
         if body.mode == "deep" and not demo_cfg.allow_deep:
             raise DemoNotAllowed("demo_not_allowed", "Deep mode is not available on a demo account")
-        if body.source == "web":
-            raise DemoNotAllowed(
-                "demo_not_allowed", "Web search is not available on a demo account"
-            )
     chat = await _owned_chat(session, user, chat_id)
     # R2c: admit the reranker before any row is written. The effective id is the
     # request's, else the admin default, and an unknown / keyless / uncalibrated

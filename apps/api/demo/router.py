@@ -180,7 +180,7 @@ async def demo_limits(user: CurrentUser, session: SessionDep) -> dict[str, objec
         # and friends), which the demo deployment does not set, so it is off for
         # a demo account regardless — refusing it here and not in the UI means
         # a stale client still cannot reach a paid provider.
-        "allow_web": not demo,
+        "allow_web": True,
         "allow_upload": not demo,
         "plan": settings.plan_name,
     }

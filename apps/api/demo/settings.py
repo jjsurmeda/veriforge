@@ -135,7 +135,7 @@ def demo_settings() -> DemoSettings:
         window_seconds=_hours_env("DEMO_RATE_LIMIT_WINDOW_SECONDS", 3600.0),
         plan_name=os.environ.get("DEMO_PLAN_NAME", "demo"),
         ttl_hours=_hours_env("DEMO_TTL_HOURS", 24.0),
-        allow_deep=os.environ.get("DEMO_ALLOW_DEEP", "false").lower() in ("1", "true", "yes"),
+        allow_deep=os.environ.get("DEMO_ALLOW_DEEP", "true").lower() in ("1", "true", "yes"),
     )
 
 

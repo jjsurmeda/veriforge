@@ -25,8 +25,10 @@ Nothing here runs a live model or reads a real corpus.
 
 from __future__ import annotations
 
+import json
 import statistics
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -322,7 +324,7 @@ def test_an_unknown_or_unloaded_scope_is_an_error_not_an_empty_scope() -> None:
 
 
 async def test_the_entity_set_produces_rows_and_not_item_tuples(
-    db: Any, monkeypatch: pytest.MonkeyPatch
+    db: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A regression, not a style note.
 
@@ -354,6 +356,17 @@ async def test_the_entity_set_produces_rows_and_not_item_tuples(
     async def stub_user_id(session: Any) -> UUID:
         return uuid4()
 
+    # The loader's state file is a local artefact, absent on a clean CI checkout.
+    state_file = tmp_path / "state.json"
+    state_file.write_text(
+        json.dumps(
+            {
+                "corpus_collection_id": str(uuid4()),
+                "counterfactual_collection_id": str(uuid4()),
+            }
+        )
+    )
+    monkeypatch.setattr(probe_module, "STATE_FILE", state_file)
     monkeypatch.setattr(probe_module, "_run_item", stub_run_item)
     monkeypatch.setattr(probe_module, "_eval_user_id", stub_user_id)
 

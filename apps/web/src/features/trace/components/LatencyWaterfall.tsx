@@ -79,6 +79,7 @@ function GroupHeading({ title, ms }: { title: string; ms: number }) {
 }
 
 export function LatencyWaterfall({ metrics }: { metrics: Metrics }) {
+  const grown = useGrow()
   const entries = Object.entries(metrics.latency_ms ?? {})
   if (entries.length === 0) return null
 
@@ -88,7 +89,6 @@ export function LatencyWaterfall({ metrics }: { metrics: Metrics }) {
   const total = sum(stages)
   if (total <= 0) return null
 
-  const grown = useGrow()
   const generateIndex = stages.indexOf('generate')
   const hasAnswer = generateIndex !== -1
   const before = hasAnswer ? stages.slice(0, generateIndex) : []

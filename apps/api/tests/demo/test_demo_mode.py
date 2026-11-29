@@ -592,10 +592,11 @@ class TestTheDailyCap:
 
 
 class TestWhatADemoAccountCannotDo:
-    async def test_it_cannot_ask_for_deep(
-        self, client: AsyncClient, db: AsyncSession
+    async def test_it_cannot_ask_for_deep_when_the_operator_turns_it_off(
+        self, client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         await _seed_demo_plan(db)
+        monkeypatch.setenv("DEMO_ALLOW_DEEP", "false")
         body = await _start_demo(client)
         headers = {"Authorization": f"Bearer {body['access_token']}"}
         chat_id = await _chat(client, headers)
@@ -614,7 +615,6 @@ class TestWhatADemoAccountCannotDo:
         """The refusal is the setting, not a hard-coded block, so the beta can
         allow the showcase's sixth question without a code change."""
         await _seed_demo_plan(db)
-        monkeypatch.setenv("DEMO_ALLOW_DEEP", "true")
         body = await _start_demo(client)
         headers = {"Authorization": f"Bearer {body['access_token']}"}
         chat_id = await _chat(client, headers)
@@ -630,7 +630,7 @@ class TestWhatADemoAccountCannotDo:
         if response.status_code == 403:
             assert response.json()["error_code"] != "demo_not_allowed"
 
-    async def test_it_cannot_search_the_web(
+    async def test_it_can_search_the_web(
         self, client: AsyncClient, db: AsyncSession
     ) -> None:
         await _seed_demo_plan(db)
@@ -643,8 +643,9 @@ class TestWhatADemoAccountCannotDo:
             json={"message": "What is the latest news about tariffs?", "source": "web"},
             headers=headers,
         )
-        assert response.status_code == 403
-        assert response.json()["error_code"] == "demo_not_allowed"
+        # Only our check is under test; a web run needs a live provider.
+        if response.status_code == 403:
+            assert response.json()["error_code"] != "demo_not_allowed"
 
     async def test_it_cannot_upload(
         self, client: AsyncClient, db: AsyncSession
@@ -674,8 +675,8 @@ class TestWhatADemoAccountCannotDo:
         headers = {"Authorization": f"Bearer {body['access_token']}"}
         limits = (await client.get("/auth/demo/limits", headers=headers)).json()
         assert limits["is_demo"] is True
-        assert limits["allow_deep"] is False
-        assert limits["allow_web"] is False
+        assert limits["allow_deep"] is True
+        assert limits["allow_web"] is True
         assert limits["allow_upload"] is False
 
     async def test_a_normal_user_is_untouched(
