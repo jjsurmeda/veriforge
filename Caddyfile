@@ -106,6 +106,7 @@
  /web-sources /web-sources/* \
  /documents /documents/* \
  /decisions /decisions/* \
+ /decision-models /decision-models/* \
  /rerankers /rerankers/*
 
 		# The collision rule: a top-level navigation — a request whose Accept

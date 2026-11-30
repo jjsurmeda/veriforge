@@ -49,12 +49,12 @@
 ### Watch the Promo Video
 
 <p align="center">
-  <video src="docs/media/veriforge-promo.mp4" poster="docs/media/readme-answer-trace-dark.png" controls width="100%">
-    <a href="docs/media/veriforge-promo.mp4">Watch Veriforge promo video (MP4, 6 MB)</a>
+  <video src="videos/veriforge-promo/veriforge-promo.mp4" poster="videos/veriforge-promo/veriforge-promo-thumbnail.png" controls width="100%">
+    <a href="videos/veriforge-promo/veriforge-promo.mp4">Watch Veriforge promo video (MP4, 26 MB)</a>
   </video>
 </p>
 
-> If your Markdown viewer does not render inline `<video>`, open [`docs/media/veriforge-promo.mp4`](docs/media/veriforge-promo.mp4) directly.
+> If your Markdown viewer does not render inline `<video>`, open [`videos/veriforge-promo/veriforge-promo.mp4`](videos/veriforge-promo/veriforge-promo.mp4) directly.
 
 ---
 

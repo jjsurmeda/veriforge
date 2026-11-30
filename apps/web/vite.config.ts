@@ -28,6 +28,7 @@ const proxy = Object.fromEntries(
     '/web-sources',
     '/documents',
     '/decisions',
+    '/decision-models',
     '/rerankers',
   ].map((path) => [
     path,

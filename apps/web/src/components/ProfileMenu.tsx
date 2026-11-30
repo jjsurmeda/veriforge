@@ -41,7 +41,7 @@ export function ProfileMenu({ side = 'top', align = 'start', collapsed = false }
         type="button"
         aria-label="Profile menu"
         title="Profile menu"
-        className={collapsed ? 'inline-flex size-7 items-center justify-center rounded-full border border-border bg-raised text-[10px] font-semibold text-fg transition-colors hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring' : 'flex min-h-12 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring'}
+        className={collapsed ? 'inline-flex size-7 items-center justify-center rounded-full border border-border bg-raised text-[10px] font-semibold text-fg transition-colors hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring' : 'flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring'}
       >
         <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-raised text-[10px] font-semibold text-fg">{user ? initialsFor(user.email) : <UserRound size={14} aria-hidden="true" />}</span>
         {!collapsed && user && <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-fg">{user.email}</span><span className="block truncate text-[0.65rem] text-fg-muted">Free plan · {formatCredits(credits)} credits</span></span>}

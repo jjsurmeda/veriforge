@@ -335,7 +335,7 @@ export function ChatSidebar({
           </nav>
         )}
 
-        <div className={`flex items-center gap-1 border-t border-border p-2 ${rail ? 'flex-col' : 'justify-between'}`}>
+        <div className={`flex min-w-0 items-center gap-1 border-t border-border p-2 ${rail ? 'flex-col' : 'justify-between'}`}>
           <ProfileMenu side={rail ? 'right' : 'top'} align="start" collapsed={rail} />
           {!rail && <ThemeToggle />}
         </div>
